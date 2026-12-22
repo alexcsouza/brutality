@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=BruteSeq
+GenericName=MicroBrute sequence editor
+Comment=Read, edit and save Arturia MicroBrute sequences over USB
+Exec=bruteseq %f
+Icon=bruteseq
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Sequencer;
+Keywords=MicroBrute;Arturia;sequencer;SysEx;MIDI;BruteSeq;
+StartupWMClass=BruteSeq

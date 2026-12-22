@@ -1,0 +1,299 @@
+#include <imgui.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <string>
+
+#include "app.h"
+#include "protocol.h"
+#include "ui_shared.h"
+
+namespace mb {
+
+void App::renderInspector(float width, float height) {
+    using namespace ui;
+    using namespace uid;
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    const ImVec2 origin(ImGui::GetIO().DisplaySize.x - kPad - kRightW, kTopH + 16.0f);
+    ImGui::SetCursorScreenPos(origin);
+    ImGui::BeginChild("inspector_pane", ImVec2(width, height), false, ImGuiWindowFlags_NoBackground);
+    {
+        const int slot = selectedSlot_;
+        Sequence& seq = project_[static_cast<size_t>(slot)];
+        const float w = ImGui::GetContentRegionAvail().x;
+        const bool stepValid = selectedStep_ >= 0 && selectedStep_ < seq.length;
+        const bool isNote = stepValid && seq.isNoteAt(selectedStep_);
+        const bool isRest = stepValid && seq.isRestAt(selectedStep_);
+        const uint8_t value = stepValid ? seq.at(selectedStep_) : kRest;
+
+        // ------------------------------------------------------------------
+        // Step inspector
+        // ------------------------------------------------------------------
+        {
+            const float panelH = 248.0f;
+            PanelScope ps = beginPanel(ImVec2(w, panelH));
+            ImDrawList* dl = ps.dl;
+            const ImVec2 p = ps.p;
+
+            drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 14.0f), color::TextDim, "INSPECTOR", fonts.smallMed, 1.4f);
+            std::string rightText = seq.empty() ? "NO STEPS" : "STEP " + pad2(selectedStep_ + 1) + " OF " + pad2(seq.length);
+            drawTextRight(dl, p.x + w - 14.0f, p.y + 15.0f, color::TextMuted, rightText, fonts.monoSmall);
+
+            // Big value card.
+            const ImVec2 boxPos(p.x + 14.0f, p.y + 38.0f);
+            const ImVec2 boxSize(w - 28.0f, 72.0f);
+            ImU32 boxBg = color::Inset;
+            ImU32 boxBorder = color::BorderSoft;
+            ImU32 noteCol = color::Text;
+            if (isNote) {
+                noteCol = noteColor(value);
+                boxBg = mixColor(color::Panel, noteCol, 0.13f);
+                boxBorder = withAlpha(noteCol, 0.36f);
+            }
+            dl->AddRectFilled(boxPos, ImVec2(boxPos.x + boxSize.x, boxPos.y + boxSize.y), boxBg, 12.0f);
+            dl->AddRect(ImVec2(boxPos.x + 0.5f, boxPos.y + 0.5f), ImVec2(boxPos.x + boxSize.x - 0.5f, boxPos.y + boxSize.y - 0.5f),
+                        boxBorder, 12.0f, 0, 1.0f);
+            const ImVec2 dotC(boxPos.x + boxSize.x - 36.0f, boxPos.y + 36.0f);
+            if (isNote) {
+                drawText(dl, ImVec2(boxPos.x + 14.0f, boxPos.y + 8.0f), mixColor(noteCol, color::Text, 0.55f), noteName(value),
+                         fonts.displayBig);
+                drawText(dl, ImVec2(boxPos.x + 15.0f, boxPos.y + 47.0f), color::TextDim,
+                         "MIDI " + std::to_string(static_cast<int>(value)), fonts.monoSmall);
+                // Pitch dot.
+                dl->AddCircleFilled(dotC, 17.0f, withAlpha(noteCol, 0.20f), 28);
+                dl->AddCircleFilled(dotC, 10.0f, noteCol, 24);
+                dl->AddCircle(dotC, 3.0f, withAlpha(color::Inset, 0.85f), 14, 1.6f);
+            } else if (isRest) {
+                drawText(dl, ImVec2(boxPos.x + 14.0f, boxPos.y + 8.0f), color::TextSoft, "Rest", fonts.displayBig);
+                drawText(dl, ImVec2(boxPos.x + 15.0f, boxPos.y + 47.0f), color::TextDim, "Silent step  ·  no pitch", fonts.small);
+                dl->AddCircleFilled(dotC, 17.0f, withAlpha(color::Border, 0.5f), 28);
+                drawIcon(dl, Icon::Rest, dotC, 16.0f, color::TextDim, 2.2f);
+            } else {
+                drawText(dl, ImVec2(boxPos.x + 14.0f, boxPos.y + 8.0f), color::TextMuted, "Empty", fonts.displayBig);
+                drawText(dl, ImVec2(boxPos.x + 15.0f, boxPos.y + 47.0f), color::TextMuted,
+                         "Add steps in the grid or pitch lane", fonts.small);
+            }
+
+            // Pitch steppers (act on the selected step).
+            {
+                const int deltas[4] = {-12, -1, 1, 12};
+                const char* labels[4] = {"-12", "-1", "+1", "+12"};
+                const char* tips[4] = {"Down one octave", "Down one semitone", "Up one semitone", "Up one octave"};
+                const float gap = 6.0f;
+                const float bw = std::floor((w - 28.0f - gap * 3.0f) / 4.0f);
+                const float by = p.y + 120.0f;
+                for (int i = 0; i < 4; ++i) {
+                    ButtonOptions opts;
+                    opts.variant = ButtonVariant::Secondary;
+                    opts.font = fonts.monoMed;
+                    opts.enabled = canEdit() && stepValid;
+                    opts.tooltip = tips[i];
+                    ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f + static_cast<float>(i) * (bw + gap), by));
+                    if (button(("insp.dec" + std::to_string(i)).c_str(), labels[i], ImVec2(bw, 32.0f), opts)) {
+                        adjustSelectedNote(deltas[i]);
+                    }
+                }
+            }
+
+            // Note / rest switch.
+            {
+                const char* labels[2] = {"NOTE", "REST"};
+                int selected = isNote ? 0 : (isRest ? 1 : -1);
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 160.0f));
+                int clicked = -1;
+                if (segmented("insp.kind", labels, 2, selected, ImVec2(w - 28.0f, 32.0f), clicked,
+                              canEdit() && stepValid, fonts.smallMed)) {
+                    if (clicked == 1) {
+                        writeStepRest(slot, selectedStep_, true);
+                    } else if (clicked == 0 && isRest) {
+                        writeStepNote(slot, selectedStep_, lastNoteForSlot(slot), true);
+                    }
+                }
+            }
+
+            // Audition.
+            {
+                ButtonOptions opts;
+                opts.variant = ButtonVariant::Secondary;
+                opts.icon = Icon::Speaker;
+                opts.iconSize = 15.0f;
+                opts.enabled = isNote && preview_.available();
+                opts.tooltip = "Hear the selected note (Enter)";
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 200.0f));
+                if (button("insp.audition", "Audition note", ImVec2(w - 28.0f, 32.0f), opts)) auditionSelectedNote();
+            }
+            endPanel(ps);
+        }
+        gapY(12.0f);
+
+        // ------------------------------------------------------------------
+        // Sequence tools
+        // ------------------------------------------------------------------
+        {
+            const float panelH = 252.0f;
+            PanelScope ps = beginPanel(ImVec2(w, panelH));
+            ImDrawList* dl = ps.dl;
+            const ImVec2 p = ps.p;
+
+            drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 14.0f), color::TextDim, "SEQUENCE TOOLS", fonts.smallMed, 1.4f);
+            const std::string rightText = std::to_string(seq.length) + (seq.length == 1 ? " STEP" : " STEPS");
+            drawTextRight(dl, p.x + w - 14.0f, p.y + 15.0f, color::TextMuted, rightText, fonts.monoSmall);
+
+            drawSpaced(dl, ImVec2(p.x + 15.0f, p.y + 38.0f), color::TextMuted, "LENGTH", fonts.smallMed, 1.1f);
+            {
+                const char* labels[4] = {"8", "16", "32", "64"};
+                const int values[4] = {8, 16, 32, 64};
+                int selected = -1;
+                for (int i = 0; i < 4; ++i) {
+                    if (seq.length == values[i]) selected = i;
+                }
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 56.0f));
+                int clicked = -1;
+                if (segmented("tools.length", labels, 4, selected, ImVec2(w - 28.0f, 30.0f), clicked, canEdit(),
+                              fonts.monoMed)) {
+                    setSelectedLength(values[clicked]);
+                }
+            }
+
+            drawSpaced(dl, ImVec2(p.x + 15.0f, p.y + 96.0f), color::TextMuted, "TRANSPOSE ALL", fonts.smallMed, 1.1f);
+            {
+                const int deltas[4] = {-12, -1, 1, 12};
+                const char* labels[4] = {"-12", "-1", "+1", "+12"};
+                const float gap = 6.0f;
+                const float bw = std::floor((w - 28.0f - gap * 3.0f) / 4.0f);
+                for (int i = 0; i < 4; ++i) {
+                    ButtonOptions opts;
+                    opts.variant = ButtonVariant::Secondary;
+                    opts.font = fonts.monoMed;
+                    opts.enabled = canEdit() && !seq.empty();
+                    opts.tooltip = "Shift every note in this sequence";
+                    ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f + static_cast<float>(i) * (bw + gap), p.y + 114.0f));
+                    if (button(("tools.tr" + std::to_string(i)).c_str(), labels[i], ImVec2(bw, 32.0f), opts)) {
+                        transposeSequence(deltas[i]);
+                    }
+                }
+            }
+
+            {
+                const float gap = 8.0f;
+                const float bw = std::floor((w - 28.0f - gap) * 0.5f);
+                const bool enabled = canEdit() && seq.length > 1;
+                ButtonOptions rev;
+                rev.variant = ButtonVariant::Secondary;
+                rev.icon = Icon::Reverse;
+                rev.iconSize = 15.0f;
+                rev.enabled = enabled;
+                rev.tooltip = "Reverse the order of steps in this sequence";
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 156.0f));
+                if (button("tools.reverse", "Reverse", ImVec2(bw, 34.0f), rev)) reverseSequence();
+
+                ButtonOptions rot;
+                rot.variant = ButtonVariant::Secondary;
+                rot.icon = Icon::Refresh;
+                rot.iconSize = 15.0f;
+                rot.enabled = enabled;
+                rot.tooltip = "Rotate left: move the first step to the end";
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f + bw + gap, p.y + 156.0f));
+                if (button("tools.rotate", "Rotate", ImVec2(w - 28.0f - bw - gap, 34.0f), rot)) rotateSequence();
+            }
+
+            {
+                ButtonOptions clr;
+                clr.variant = ButtonVariant::Danger;
+                clr.icon = Icon::Trash;
+                clr.iconSize = 15.0f;
+                clr.enabled = canEdit() && !seq.empty();
+                clr.tooltip = "Remove every step from this sequence (undo with Ctrl+Z)";
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 200.0f));
+                if (button("tools.clear", "Clear sequence", ImVec2(w - 28.0f, 32.0f), clr)) clearSequence();
+            }
+            endPanel(ps);
+        }
+        gapY(12.0f);
+
+        // ------------------------------------------------------------------
+        // Clock settings
+        // ------------------------------------------------------------------
+        {
+            const ImU32 noteCol = color::TextMuted;
+            const std::string noteText =
+                connected_
+                    ? (settingsKnown_ ? "Synced with the MicroBrute. Changes are written immediately."
+                                      : "Showing preview defaults. Press Read to fetch the device clock settings.")
+                    : "Preview defaults. Connect a MicroBrute to read and change its clock settings.";
+            const float noteMaxW = w - 28.0f - 12.0f;
+            const float noteH = wrappedHeight(noteMaxW, 2.0f, noteText, fonts.small);
+            const float panelH = 214.0f + noteH + 14.0f;
+
+            PanelScope ps = beginPanel(ImVec2(w, panelH));
+            ImDrawList* dl = ps.dl;
+            const ImVec2 p = ps.p;
+
+            drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 14.0f), color::TextDim, "CLOCK SETTINGS", fonts.smallMed, 1.4f);
+            {
+                const bool live = connected_;
+                const std::string tag = live ? "DEVICE" : "PREVIEW";
+                const ImU32 col = live ? color::Green : color::TextMuted;
+                const float tw = tinyWidth(tag, fonts.monoSmall, 10.0f);
+                const float rx = p.x + w - 14.0f;
+                drawTiny(dl, ImVec2(rx - tw, p.y + 16.0f), col, tag, fonts.monoSmall, 10.0f);
+                dl->AddCircleFilled(ImVec2(rx - tw - 8.0f, p.y + 21.5f), 3.0f, col, 12);
+            }
+
+            const bool clockEnabled = canEdit() && connected_;
+
+            auto clockRow = [&](int row, const char* caption, const char* const* labels, int count, int selected,
+                                float segW, float xOffset) -> int {
+                drawSpaced(dl, ImVec2(p.x + 15.0f, p.y + static_cast<float>(row) * 58.0f + 40.0f), color::TextMuted, caption,
+                           fonts.smallMed, 1.1f);
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f + xOffset, p.y + static_cast<float>(row) * 58.0f + 58.0f));
+                int clicked = -1;
+                segmented(("clock." + std::string(caption)).c_str(), labels, count, selected,
+                          ImVec2(segW, 30.0f), clicked, clockEnabled, fonts.smallMed);
+                return clicked;
+            };
+
+            // Step length.
+            {
+                const int values[4] = {4, 8, 16, 32};
+                int selected = -1;
+                for (int i = 0; i < 4; ++i) {
+                    if (settings_.stepLength == values[i]) selected = i;
+                }
+                static const char* const labels[4] = {"1/4", "1/8", "1/16", "1/32"};
+                const int clicked = clockRow(0, "STEP LENGTH", labels, 4, selected, w - 28.0f, 0.0f);
+                if (clicked >= 0) requestSetting(sysex::kParamStepLength, static_cast<uint8_t>(values[clicked]));
+            }
+            // Gate length.
+            {
+                const int gate = static_cast<int>(settings_.gateLength);
+                const int selected = (gate >= 1 && gate <= 3) ? gate - 1 : 1;
+                static const char* const labels[3] = {"SHORT", "MEDIUM", "LONG"};
+                const int clicked = clockRow(1, "GATE LENGTH", labels, 3, selected, w - 28.0f, 0.0f);
+                if (clicked >= 0) requestSetting(sysex::kParamGateLength, static_cast<uint8_t>(clicked + 1));
+            }
+            // Sync.
+            {
+                const int sync = static_cast<int>(settings_.sync);
+                const int selected = (sync >= 0 && sync <= 2) ? sync : 0;
+                static const char* const labels[3] = {"AUTO", "INTERNAL", "EXTERNAL"};
+                const int clicked = clockRow(2, "CLOCK SYNC", labels, 3, selected, w - 28.0f, 0.0f);
+                if (clicked >= 0) requestSetting(sysex::kParamSync, static_cast<uint8_t>(clicked));
+            }
+
+            // Footer note.
+            {
+                const ImVec2 notePos(p.x + 14.0f, p.y + 214.0f);
+                dl->AddCircleFilled(ImVec2(notePos.x + 5.0f, notePos.y + 8.0f), 3.0f, withAlpha(noteCol, 0.9f), 12);
+                drawWrapped(dl, ImVec2(notePos.x + 14.0f, notePos.y), noteMaxW, 2.0f, noteCol, noteText, fonts.small);
+            }
+            endPanel(ps);
+        }
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+}
+
+}  // namespace mb
