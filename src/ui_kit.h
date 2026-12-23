@@ -117,6 +117,8 @@ enum class Icon {
     Clock,
     Info,
     Edit,
+    Maximize,
+    Restore,
 };
 
 void drawIcon(ImDrawList* dl, Icon icon, ImVec2 center, float size, ImU32 color, float thickness = 1.8f);

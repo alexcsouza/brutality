@@ -74,13 +74,15 @@ demo state SHALL reset displayed clock settings to defaults until read.
 - **THEN** the file is loaded and no automatic read-all replaces it
 
 ### Requirement: SDL2 and ImGui initialization
-The application SHALL initialize SDL video/timer, create a resizable high-DPI 1500×940
-window with minimum size 1240×820 titled `BruteSeq - MicroBrute sequence editor`, attach a
-generated application icon, create an accelerated vsync renderer with software fallbacks,
-initialize Dear ImGui with SDL2 and SDL_Renderer2 backends, and load custom fonts with a
-fallback to ImGui's default font when custom fonts cannot be loaded. It SHALL support
-minimizing without spinning, render a frame loop with frame pacing, process SDL quit,
-window close, and file-drop events, and shut down ImGui/SDL resources cleanly on exit.
+The application SHALL initialize SDL video/timer, create a resizable high-DPI window sized
+to at most 1500×940 and clamped to the usable desktop bounds on smaller displays, enforce a
+minimum size of 760×520 (clamped to the initial window size), title it
+`BruteSeq - MicroBrute sequence editor`, attach a generated application icon, create an
+accelerated vsync renderer with software fallbacks, initialize Dear ImGui with SDL2 and
+SDL_Renderer2 backends, and load custom fonts with a fallback to ImGui's default font when
+custom fonts cannot be loaded. It SHALL support minimizing without spinning, render a frame
+loop with frame pacing, process SDL quit, window close, and file-drop events, and shut down
+ImGui/SDL resources cleanly on exit.
 
 #### Scenario: Renderer falls back to software
 - **WHEN** an accelerated SDL renderer cannot be created

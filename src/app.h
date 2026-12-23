@@ -36,6 +36,8 @@ public:
     void onFileDropped(const std::string& path);
     // Called from the SDL event loop for SDL_QUIT / window close.
     void requestQuit();
+    // Allows the top bar to toggle SDL window maximize/restore.
+    void setWindow(SDL_Window* window) { window_ = window; }
     bool quitRequested() const { return quitRequested_; }
     bool hasUnsavedChanges() const;
 
@@ -132,9 +134,9 @@ private:
 
     // ---- shared UI helpers (app_ui.cpp) ----
     void renderTopBar(float width, float height);
-    void renderSidebar(float width, float height);
-    void renderCenter(float width, float height);
-    void renderInspector(float width, float height);
+    void renderSidebar(float x, float y, float width, float height);
+    void renderCenter(float x, float y, float width, float height);
+    void renderInspector(float x, float y, float width, float height);
     void renderFooter(float width, float height);
     void renderToasts();
     void renderModals();
@@ -145,6 +147,7 @@ private:
     bool modalOpen() const;
 
     // ---- state ----
+    SDL_Window* window_ = nullptr;
     MidiEngine engine_;
     PreviewSynth preview_;
 

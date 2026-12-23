@@ -104,11 +104,63 @@ void App::renderFrame() {
 
     renderTopBar(display.x, kTopH);
 
-    const float contentH = std::max(200.0f, display.y - kTopH - kFootH - 32.0f);
-    const float centerW = std::max(360.0f, display.x - 2.0f * kPad - kLeftW - kRightW - 2.0f * kGap);
-    renderSidebar(kLeftW, contentH);
-    renderCenter(centerW, contentH);
-    renderInspector(kRightW, contentH);
+    // Fixed header/footer with a vertically scrollable main content region.
+    const float padY = 16.0f;
+    const float mainH = std::max(1.0f, display.y - kTopH - kFootH);
+    ImGui::SetCursorScreenPos(ImVec2(0.0f, kTopH));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+    ImGui::BeginChild("main_content", ImVec2(display.x, mainH), false,
+                      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysVerticalScrollbar);
+    ImGui::PopStyleVar(2);
+
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float contentW = std::max(1.0f, avail.x);
+    const float viewportH = std::max(1.0f, avail.y);
+
+    // Responsive column widths: keep all three panes inside the horizontal screen width.
+    const float usableW = std::max(1.0f, contentW - 2.0f * kPad - 2.0f * kGap);
+    float leftW = std::clamp(contentW * 0.19f, 180.0f, kLeftW);
+    float rightW = std::clamp(contentW * 0.21f, 205.0f, kRightW);
+    const float minCenterW = 300.0f;
+    if (usableW - leftW - rightW < minCenterW) {
+        const float deficit = minCenterW - (usableW - leftW - rightW);
+        const float slackLeft = std::max(0.0f, leftW - 160.0f);
+        const float slackRight = std::max(0.0f, rightW - 180.0f);
+        const float totalSlack = slackLeft + slackRight;
+        if (totalSlack > 0.0f) {
+            const float take = std::min(deficit, totalSlack);
+            leftW -= take * (slackLeft / totalSlack);
+            rightW -= take * (slackRight / totalSlack);
+        }
+    }
+    float centerW = std::max(160.0f, usableW - leftW - rightW);
+    if (leftW + centerW + rightW > usableW) {
+        const float scale = usableW / (leftW + centerW + rightW);
+        leftW *= scale;
+        centerW *= scale;
+        rightW *= scale;
+    }
+
+    // Content has a natural minimum height; taller viewports stretch the panes to fill.
+    const float minPaneH = rightW < 294.0f ? 860.0f : 800.0f;
+    const float paneH = std::max(viewportH - 2.0f * padY, minPaneH);
+    const float totalH = paneH + 2.0f * padY;
+
+    const float baseY = origin.y + padY;
+    const float sidebarX = origin.x + kPad;
+    const float centerX = sidebarX + leftW + kGap;
+    const float inspectorX = origin.x + contentW - kPad - rightW;
+    renderSidebar(sidebarX, baseY, leftW, paneH);
+    renderCenter(centerX, baseY, centerW, paneH);
+    renderInspector(inspectorX, baseY, rightW, paneH);
+
+    // Give the main content child its vertical scroll extent.
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + totalH));
+    ImGui::Dummy(ImVec2(1.0f, 1.0f));
+    ImGui::EndChild();
+
     renderFooter(display.x, kFootH);
     renderToasts();
     renderModals();
@@ -216,8 +268,10 @@ void App::renderTopBar(float width, float height) {
         }
     }
 
+    const bool showBrandText = width >= 1040.0f;
+
     // Wordmark.
-    {
+    if (showBrandText) {
         ImFont* wm = fonts.displayBig;
         const float fs = wm->FontSize;
         const std::string brute = "BRUTE";
@@ -239,6 +293,22 @@ void App::renderTopBar(float width, float height) {
     const float ctrlH = 40.0f;
     const float ctrlY = (height - ctrlH) * 0.5f;
     float x = right;
+
+    // Window maximize / restore button.
+    {
+        const bool maximized = window_ != nullptr && (SDL_GetWindowFlags(window_) & SDL_WINDOW_MAXIMIZED) != 0;
+        x -= 34.0f;
+        ImGui::SetCursorScreenPos(ImVec2(x, (height - 36.0f) * 0.5f));
+        if (iconButton("top.maximize", maximized ? Icon::Restore : Icon::Maximize, ImVec2(34.0f, 36.0f),
+                       maximized ? "Restore window" : "Maximize window", window_ != nullptr, false, 15.0f)) {
+            if ((SDL_GetWindowFlags(window_) & SDL_WINDOW_MAXIMIZED) != 0) {
+                SDL_RestoreWindow(window_);
+            } else {
+                SDL_MaximizeWindow(window_);
+            }
+        }
+        x -= 8.0f;
+    }
 
     // Activity log button.
     {
@@ -318,7 +388,7 @@ void App::renderTopBar(float width, float height) {
     }
 
     // Device selector / connection pill.
-    const float brandRight = 280.0f;
+    const float brandRight = showBrandText ? 280.0f : 74.0f;
     const float fixedBefore = 34.0f + 8.0f + 112.0f + 8.0f + 108.0f + 10.0f + 1.0f + 10.0f + 122.0f + 10.0f;
     (void)fixedBefore;
     const float devW = std::clamp(x - brandRight - 16.0f, 170.0f, 310.0f);
@@ -454,14 +524,15 @@ void App::renderTopBar(float width, float height) {
 // Sidebar
 // ---------------------------------------------------------------------------
 
-void App::renderSidebar(float width, float height) {
+void App::renderSidebar(float x, float y, float width, float height) {
     using namespace ui;
     using namespace uid;
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-    ImGui::SetCursorScreenPos(ImVec2(kPad, kTopH + 16.0f));
-    ImGui::BeginChild("sidebar_pane", ImVec2(width, height), false, ImGuiWindowFlags_NoBackground);
+    ImGui::SetCursorScreenPos(ImVec2(x, y));
+    ImGui::BeginChild("sidebar_pane", ImVec2(width, height), false,
+                      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
     {
         const float w = ImGui::GetContentRegionAvail().x;
         ImDrawList* dl = ImGui::GetWindowDrawList();

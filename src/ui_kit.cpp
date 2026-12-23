@@ -491,6 +491,13 @@ void drawIcon(ImDrawList* dl, Icon icon, ImVec2 center, float size, ImU32 col, f
             line(0.42f, -0.58f, 0.64f, -0.36f);
             line(-0.58f, 0.60f, -0.36f, 0.58f);
             break;
+        case Icon::Maximize:
+            dl->AddRect(pt(-0.68f, -0.68f), pt(0.68f, 0.68f), col, s * 0.12f, 0, th);
+            break;
+        case Icon::Restore:
+            dl->AddRect(pt(-0.34f, -0.74f), pt(0.74f, 0.34f), col, s * 0.10f, 0, th);
+            dl->AddRect(pt(-0.74f, -0.34f), pt(0.34f, 0.74f), col, s * 0.10f, 0, th);
+            break;
     }
 }
 

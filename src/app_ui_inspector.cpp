@@ -10,15 +10,15 @@
 
 namespace mb {
 
-void App::renderInspector(float width, float height) {
+void App::renderInspector(float x, float y, float width, float height) {
     using namespace ui;
     using namespace uid;
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    const ImVec2 origin(ImGui::GetIO().DisplaySize.x - kPad - kRightW, kTopH + 16.0f);
-    ImGui::SetCursorScreenPos(origin);
-    ImGui::BeginChild("inspector_pane", ImVec2(width, height), false, ImGuiWindowFlags_NoBackground);
+    ImGui::SetCursorScreenPos(ImVec2(x, y));
+    ImGui::BeginChild("inspector_pane", ImVec2(width, height), false,
+                      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
     {
         const int slot = selectedSlot_;
         Sequence& seq = project_[static_cast<size_t>(slot)];

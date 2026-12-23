@@ -39,7 +39,7 @@ void computePitchRange(const Sequence& seq, int& low, int& high) {
 
 }  // namespace
 
-void App::renderCenter(float width, float height) {
+void App::renderCenter(float x, float y, float width, float height) {
     using namespace ui;
     using namespace uid;
 
@@ -47,10 +47,9 @@ void App::renderCenter(float width, float height) {
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    const ImVec2 origin(kPad + kLeftW + kGap, kTopH + 16.0f);
-    ImGui::SetCursorScreenPos(origin);
+    ImGui::SetCursorScreenPos(ImVec2(x, y));
     ImGui::BeginChild("center_pane", ImVec2(width, height), false,
-                      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
     {
         const int slot = selectedSlot_;
         Sequence& seq = project_[static_cast<size_t>(slot)];

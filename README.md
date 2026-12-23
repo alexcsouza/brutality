@@ -41,8 +41,9 @@ MicroBrute so you can try everything without hardware attached.
   the real device, including reads, writes, and clock settings.
 - **Port selector** — detects attached MIDI/SysEx ports; MicroBrute USB ports are highlighted
   and connected automatically at startup when present.
-- **Responsive layout** — designed for 1500×940, usable down to 1240×820, with scrollable
-  side panes.
+- **Responsive layout** — designed for 1500×940, fits smaller screens with responsive
+  columns, a maximize/restore button, fixed header and status bar, and a vertically
+  scrollable main content area.
 
 ## Requirements
 
@@ -205,8 +206,9 @@ of a sequence. Sequence slots are 0–7 (displayed as 01–08).
 - **No sound from the preview.** The synth uses the default SDL audio device. Verify
   `aplay`/PipeWire/PulseAudio works, or unset `BRUTESEQ_NO_AUDIO`. Without audio the editor
   and hardware transfer still work normally.
-- **Blurry or tiny UI.** The layout is designed for 1500×940; the minimum window size is
-  1240×820. Resize the window (panes scroll when needed).
+- **Blurry or tiny UI.** The layout is designed for 1500×940 and adapts to smaller
+  displays; use the maximize/restore button in the top bar to fill the screen. The
+  main content scrolls vertically while the header and status bar stay fixed.
 
 ## Project layout
 

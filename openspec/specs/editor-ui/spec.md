@@ -9,25 +9,44 @@ and modal surfaces.
 ## Requirements
 
 ### Requirement: Main frame and responsive layout
-The system SHALL render a single window with a top bar, left sequence sidebar, center
-editor (sequence header, step grid, pitch lane, transport bar), right inspector column,
-bottom footer, toast overlays, and modal overlays. The window SHALL open at 1500×940 and
-enforce a minimum size of 1240×820. Side panes SHALL scroll when content overflows, the
-step grid SHALL use 16 columns normally and 8 columns when the center pane is narrow, and
-modal popups SHALL be centered over a dimmed background.
+The system SHALL render a single window with fixed header (top bar) and footer (status
+bar) regions surrounding a vertically scrollable main content region containing a left
+sequence sidebar, center editor (sequence header, step grid, pitch lane, transport bar),
+and right inspector column. The top bar SHALL include a maximize/restore button that
+toggles the SDL window between maximized and restored states. The window SHALL open at
+up to 1500×940, clamped to fit the usable desktop area, enforce a minimum size of
+760×520 (clamped to the initial window size), and size its three columns responsively so
+the interface fits the horizontal width without horizontal scrolling. The main content
+region SHALL always provide a vertical scroll bar and expand pane heights to a natural
+minimum so shorter screens scroll vertically while header and footer stay fixed. The step
+grid SHALL use 16 columns normally and 8 columns when the center pane is narrow, and modal
+popups SHALL be centered over a dimmed background.
 
 #### Scenario: Window has minimum size enforcement
 - **WHEN** the application window is created
-- **THEN** its initial size is 1500×940 and resizing below 1240×820 is prevented
+- **THEN** its initial size is clamped to the desktop usable bounds (up to 1500×940) and resizing below 760×520 is prevented unless the initial window is smaller
+
+#### Scenario: Columns fit the screen width
+- **WHEN** the window is narrowed to a smaller display width
+- **THEN** the sidebar, center editor, and inspector columns shrink proportionally to remain within the viewport width
+
+#### Scenario: Content scrolls vertically on short screens
+- **WHEN** the window height is too small for the natural content height
+- **THEN** the fixed header and footer remain visible while the main content region scrolls vertically using its scroll bar
+
+#### Scenario: Maximize button toggles window state
+- **WHEN** the user clicks the maximize button in the top bar
+- **THEN** the SDL window maximizes, the button shows a restore icon, and a second click restores the window
 
 #### Scenario: Grid reflows when narrow
 - **WHEN** the center editor width falls below 580 pixels
 - **THEN** the 64-step grid switches from 16 columns to 8 columns
 
 ### Requirement: Top bar controls and device pill
-The top bar SHALL show the BruteSeq brand, a device selector/connection pill, Connect or
-Disconnect button, Read button, Send button with a modified-sequence count badge, and an
-Activity log button. When disconnected, the device selector SHALL list discovered ports
+The top bar SHALL show the BruteSeq brand (hiding the wordmark on narrow windows), a device
+selector/connection pill, Connect or Disconnect button, Read button, Send button with a
+modified-sequence count badge, an Activity log button, and a maximize/restore window
+button. When disconnected, the device selector SHALL list discovered ports
 with DEMO/MICROBRUTE badges, refresh ports when opened, and let the user select a port.
 When connected, the pill SHALL show the connected label, firmware version, and a
 `Demo device` indicator for the virtual device. Connect SHALL be disabled while busy or

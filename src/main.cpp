@@ -19,8 +19,8 @@ namespace {
 
 constexpr int kInitialWidth = 1500;
 constexpr int kInitialHeight = 940;
-constexpr int kMinWidth = 1240;
-constexpr int kMinHeight = 820;
+constexpr int kMinWidth = 760;
+constexpr int kMinHeight = 520;
 
 void printUsage(const char* argv0) {
     std::printf(
@@ -216,15 +216,24 @@ int main(int argc, char** argv) {
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
 
+    // Fit the initial window inside the usable desktop area on smaller displays.
+    int windowWidth = kInitialWidth;
+    int windowHeight = kInitialHeight;
+    SDL_Rect usableBounds{};
+    if (SDL_GetDisplayUsableBounds(0, &usableBounds) == 0 && usableBounds.w > 0 && usableBounds.h > 0) {
+        windowWidth = std::min(kInitialWidth, std::max(1, usableBounds.w - 40));
+        windowHeight = std::min(kInitialHeight, std::max(1, usableBounds.h - 60));
+    }
+
     const Uint32 windowFlags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
     SDL_Window* window = SDL_CreateWindow("BruteSeq - MicroBrute sequence editor", SDL_WINDOWPOS_CENTERED,
-                                          SDL_WINDOWPOS_CENTERED, kInitialWidth, kInitialHeight, windowFlags);
+                                          SDL_WINDOWPOS_CENTERED, windowWidth, windowHeight, windowFlags);
     if (window == nullptr) {
         std::fprintf(stderr, "bruteseq: SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
         return 1;
     }
-    SDL_SetWindowMinimumSize(window, kMinWidth, kMinHeight);
+    SDL_SetWindowMinimumSize(window, std::min(kMinWidth, windowWidth), std::min(kMinHeight, windowHeight));
     if (SDL_Surface* icon = makeAppIcon()) {
         SDL_SetWindowIcon(window, icon);
         SDL_FreeSurface(icon);
@@ -285,6 +294,7 @@ int main(int argc, char** argv) {
     int exitCode = 0;
     {
         mb::App app(options);
+        app.setWindow(window);
         SDL_StartTextInput();
         const Uint32 windowId = SDL_GetWindowID(window);
         bool running = true;
