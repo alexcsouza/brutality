@@ -6,6 +6,7 @@
 #include <ctime>
 #include <deque>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -18,10 +19,14 @@ namespace mb {
 
 class App {
 public:
+    enum class MidiBackend { Alsa, Pipewire };
+
     struct Options {
         std::string openFile;
         bool forceDemo = false;
         bool noAutoConnect = false;
+        MidiBackend backend = MidiBackend::Alsa;
+        bool backendSpecified = false;
     };
 
     explicit App(Options options);
@@ -118,18 +123,39 @@ private:
     void rotateSequence();
     void clearSequence();
     uint8_t lastNoteForSlot(int slot) const;
+    void beginRenameSequence(int slot);
+    void commitRenameSequence();
+    void cancelRenameSequence();
+    bool isPanelMinimized(const char* id) const;
+    void togglePanelMinimized(const char* id);
+    void panelDragHandle(const std::string& id, float x, float y);
+    void registerPanelSurface(const std::string& id, const char* column, float x, float y, float width, float height);
+    void processPanelDragAndDrop();
+    void dockPanel(const std::string& sourceId, const std::string& targetId, bool insertAfter);
+    void renderSideContainer(const std::string& id, float width, const char* column);
+    void renderInspectorContainer(const std::string& id, float width, const char* column);
+    void loadLayoutConfig();
+    void saveLayoutConfig();
+    std::string layoutConfigPath() const;
 
-    // ---- preview playback ----
+    // ---- playback (preview audio or live MIDI to the connected synth) ----
     enum class PlayState { Stopped, Playing, Paused };
+    enum class PlaybackOutput { Preview, Synth };
     bool canPlay() const;
+    bool canAuditionSelected() const;
+    bool synthOutputReady() const;
     int currentStepLength() const;
     double stepDurationMs() const;
+    void setPlaybackOutput(PlaybackOutput output);
     void togglePlayPause();
     void pausePlayback();
     void resumePlayback();
     void stopPlayback();
     void triggerPlaybackStep();
     void updatePlayback();
+    void serviceSynthNote();
+    void startSynthNote(uint8_t note, double durationMs);
+    void releaseSynthNote();
     void auditionSelectedNote();
 
     // ---- shared UI helpers (app_ui.cpp) ----
@@ -151,6 +177,7 @@ private:
     MidiEngine engine_;
     PreviewSynth preview_;
 
+    MidiBackend backend_ = MidiBackend::Alsa;
     std::vector<MidiPortInfo> ports_;
     int selectedPort_ = 0;
     bool connected_ = false;
@@ -178,6 +205,25 @@ private:
 
     std::vector<Snapshot> undoStack_;
     std::vector<Snapshot> redoStack_;
+
+    int renamingSlot_ = -1;
+    char renameBuffer_[64] = {0};
+    bool renameFocusRequested_ = false;
+    std::map<std::string, bool> minimizedPanels_;
+
+    struct PanelDropTarget {
+        std::string column;
+        float x = 0.0f;
+        float y = 0.0f;
+        float w = 0.0f;
+        float h = 0.0f;
+    };
+    std::vector<std::string> leftPanels_{"sidebar.sequences", "sidebar.project", "sidebar.shortcuts"};
+    std::vector<std::string> rightPanels_{"inspector.step", "inspector.tools", "inspector.clock"};
+    std::vector<std::string> centerPanels_{"center.header", "center.grid", "center.pitch", "center.transport"};
+    std::map<std::string, PanelDropTarget> panelDropRects_;
+    std::string dragPanelId_;
+    bool layoutConfigDirty_ = false;
 
     std::deque<OpKind> queuedKinds_;
     int pendingOps_ = 0;
@@ -233,12 +279,20 @@ private:
     int rollDragStep_ = -1;
     bool rollDragUndoPushed_ = false;
 
-    // Playback preview.
+    // User-resizable sidebar/inspector widths (0 = automatic responsive width).
+    float leftPaneWidth_ = 0.0f;
+    float rightPaneWidth_ = 0.0f;
+
+    // Playback transport (preview synth or live MIDI to the connected device).
     PlayState playState_ = PlayState::Stopped;
+    PlaybackOutput playbackOutput_ = PlaybackOutput::Preview;
     int playSlot_ = -1;
     int playStep_ = 0;
     double playPhase_ = 0.0;
     uint64_t playLastTickMs_ = 0;
+    bool synthNoteActive_ = false;
+    uint8_t synthActiveNote_ = 0;
+    uint64_t synthNoteOffAtMs_ = 0;
     int bpm_ = 110;
     bool loop_ = true;
 };

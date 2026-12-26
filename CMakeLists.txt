@@ -14,6 +14,7 @@ find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
 pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
+pkg_check_modules(PIPEWIRE IMPORTED_TARGET libpipewire-0.3)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
@@ -43,12 +44,17 @@ add_library(bruteseq_core STATIC
     src/sequence.cpp
     src/protocol.cpp
     src/alsa_midi.cpp
+    src/pipewire_midi.cpp
     src/mock_midi.cpp
     src/midi_engine.cpp
     src/audio_preview.cpp
 )
 target_include_directories(bruteseq_core PUBLIC src)
 target_link_libraries(bruteseq_core PUBLIC PkgConfig::ALSA PkgConfig::SDL2 Threads::Threads)
+if(PIPEWIRE_FOUND)
+    target_compile_definitions(bruteseq_core PRIVATE BRUTESEQ_HAVE_PIPEWIRE=1)
+    target_link_libraries(bruteseq_core PUBLIC PkgConfig::PIPEWIRE)
+endif()
 target_compile_options(bruteseq_core PRIVATE -Wall -Wextra -Wpedantic)
 
 # ---------------------------------------------------------------------------

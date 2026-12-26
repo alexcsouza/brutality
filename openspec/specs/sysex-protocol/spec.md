@@ -73,7 +73,8 @@ The system SHALL build parameter get requests as
 `F0 00 20 6B 05 01 SN 00 (param+1)&0x7F F7`, and parameter set messages as
 `F0 00 20 6B 05 01 SN 01 param value&0x7F F7`. It SHALL parse parameter replies matching
 the Arturia header, expected counter, type `01`, and expected parameter, returning the
-reply value byte.
+reply value byte. Parameter replies SHALL be accepted in the compact 11-byte hardware
+form `F0 00 20 6B 05 01 SN 01 param value F7` as well as padded forms.
 
 #### Scenario: Parameter get encodes shifted parameter byte
 - **WHEN** a get request is built for parameter `0x38` with counter `0x05`

@@ -99,14 +99,38 @@ unavailable, audition SHALL show an informational toast instead of playing.
 - **WHEN** the selected step is a rest or preview audio is unavailable
 - **THEN** auditioning does not trigger the synth and reports an informational message
 
+### Requirement: Live MIDI synth output
+The transport SHALL provide a Synth output mode that plays the selected edited sequence
+directly on the connected MicroBrute's synthesizer over USB/MIDI using standard MIDI
+channel voice Note On and Note Off messages (channel 1), without writing or saving the
+sequence to the device's internal memory and without marking sequences as modified on the
+device. Synth mode SHALL be available only while connected and not busy, SHALL share the
+transport tempo, step length, gate length, loop, and playhead behavior, and SHALL stop
+playback and send note-offs / All Notes Off when pausing, stopping, switching output,
+changing sequences, disconnecting, or starting a device operation. Note auditioning in
+Synth mode SHALL send the selected note to the synth instead of the built-in preview.
+Switching back to Preview SHALL use the built-in preview audio.
+
+#### Scenario: Sequence plays without device write
+- **WHEN** the user enables Synth output and starts playback
+- **THEN** note on/off messages are sent for the sequence steps and no sequence SysEx write is performed
+
+#### Scenario: Synth mode requires a connection
+- **WHEN** no MicroBrute is connected
+- **THEN** Synth output is unavailable and the play action explains that a connection is required
+
+#### Scenario: Stop releases the synth note
+- **WHEN** synth playback or audition is stopped or paused
+- **THEN** a note off / All Notes Off message is sent and the active note is cleared
+
 ### Requirement: Transport bar controls
 The UI SHALL provide play/pause and stop buttons, a loop toggle, tempo controls with
 −/+ buttons, scroll-wheel adjustment, Shift increments of 10 BPM, and double-click reset
-to 110 BPM, plus an audition button and an audio-status indicator showing `AUDIO READY`
-or `NO AUDIO`. The playhead readout SHALL show the current or selected step and total
-length, a progress bar, and the effective note division (1/4, 1/8, 1/16, or 1/32). The
-grid and pitch lane SHALL visibly highlight the playing step while playback is active
-on the displayed sequence.
+to 110 BPM, plus an audition button, a Synth output toggle, and an audio-status indicator
+showing `AUDIO READY` or `NO AUDIO`. The playhead readout SHALL show the current or
+selected step and total length, a progress bar, and the effective note division (1/4, 1/8,
+1/16, or 1/32). The grid and pitch lane SHALL visibly highlight the playing step while
+playback is active on the displayed sequence.
 
 #### Scenario: Tempo is clamped
 - **WHEN** the user requests tempo below 40 or above 220 BPM

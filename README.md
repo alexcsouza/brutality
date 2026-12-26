@@ -19,6 +19,21 @@ MicroBrute so you can try everything without hardware attached.
 - **Read / write sequences over USB** — pulls all 8 sequences (up to 64 steps each) plus the
   device clock settings from the MicroBrute, and writes edited sequences back. Every write is
   confirmed in the activity log and the device badge tracks how many sequences are pending.
+- **Sequence list with editable names** — all eight sequences live in one sidebar container
+  with pattern previews, step/note counts, modified indicators, and editable names
+  (double-click a name or use the header pencil). Names are stored in `.mbseq` projects as
+  optional comment metadata and are not written to the MicroBrute.
+- **Collapsible containers** — every sidebar, center, and inspector panel has a
+  minimize/expand chevron in its header; collapsed panels reduce to a compact title bar so
+  the workspace can be arranged around the current task.
+- **Draggable side containers** — drag the vertical grips between the left/center and
+  center/right columns to resize the sidebar and inspector; double-click a grip to restore
+  the automatic responsive widths.
+- **Dockable containers** — drag the dotted grip in any container header to dock it above
+  or below another container: sidebar and inspector containers can dock vertically or
+  between the left and right columns, while center containers dock vertically only. The
+  layout (order, minimized state, and side widths) is persisted in the hidden text file
+  `~/.bruteseq-layout`.
 - **Step grid** — inspect and edit steps 1–64 across all four 16-step rows, with rest tiles,
   note names, MIDI numbers, and per-sequence length (8 / 16 / 32 / 64). Double-click toggles
   between note and rest; editing past the end extends the sequence.
@@ -31,6 +46,10 @@ MicroBrute so you can try everything without hardware attached.
   Changing a setting in demo mode updates the virtual device immediately.
 - **Pattern preview** — built-in synth preview with play/pause, stop, step audition, tempo
   control (40–220 BPM, follows the device step length), and a visual playhead.
+- **Play directly on the MicroBrute synth** — switch the transport output to **Synth** to
+  send the edited sequence as live MIDI notes over USB/MIDI to the connected MicroBrute.
+  The same tempo, step length, gate length, loop, and audition controls apply, and nothing
+  is written to or saved in the device's internal sequence memory.
 - **Files** — open and save `.mbseq` files, drag-and-drop a file onto the window, and a
   built-in file browser with folder navigation. Unsaved changes are flagged per sequence and
   globally; closing, reading, or opening over a dirty document asks first.
@@ -54,10 +73,12 @@ Ubuntu 22.04 / 24.04 (or any modern Linux distribution) with:
 - `pkg-config`
 - **SDL2** (`libsdl2-dev`)
 - **ALSA** (`libasound2-dev`) — used for the ALSA sequencer SysEx transport and the preview synth
+- **PipeWire** (`libpipewire-0.3-dev`, optional) — enables the native PipeWire MIDI backend
+  (`--pipewire`); without it the app still builds and runs with ALSA
 - Fonts are bundled in `assets/fonts/`; Dear ImGui v1.91.9b is vendored in `third_party/imgui/`.
 
 ```bash
-sudo apt install build-essential cmake ninja-build pkg-config libsdl2-dev libasound2-dev
+sudo apt install build-essential cmake ninja-build pkg-config libsdl2-dev libasound2-dev libpipewire-0.3-dev
 ```
 
 ## Build
@@ -76,8 +97,8 @@ ctest --test-dir build --output-on-failure
 ```
 
 The core test suite covers the data model, `.mbseq` parser/serializer, SysEx frame
-encode/decode, parameter messages, engine read/write flows, and the mock device — 141 checks,
-no GUI or hardware required.
+encode/decode, parameter messages, live MIDI output, engine read/write flows, and the mock
+device — 183 checks, no GUI or hardware required.
 
 ### Install
 
@@ -105,6 +126,9 @@ bruteseq [options] [file.mbseq]
   --open <path>       Open a .mbseq file at startup
   --demo              Use the built-in virtual MicroBrute (no hardware needed)
   --no-auto-connect   Do not connect to a MIDI port automatically at startup
+  --pipewire          Use the PipeWire MIDI backend instead of ALSA
+  --alsa              Use the ALSA sequencer MIDI backend (default)
+  --backend <name>    Select the MIDI backend: alsa or pipewire
   -h, --help          Show help and exit
   -v, --version       Show the version and exit
 ```
@@ -112,16 +136,19 @@ bruteseq [options] [file.mbseq]
 With no options, BruteSeq looks for a MicroBrute on the ALSA sequencer and connects to it
 automatically (reading all 8 sequences). If no MicroBrute is present it falls back to the
 virtual demo device so the app is always usable. Use `--demo` to force the virtual device,
-or `--no-auto-connect` to start disconnected and pick a port from the top bar.
+`--pipewire` (or `--backend pipewire`) to discover ports through PipeWire instead of ALSA,
+or `--no-auto-connect` to start disconnected and pick a port from the top bar. The
+environment variable `BRUTESEQ_MIDI_BACKEND=pipewire` does the same as `--pipewire`.
 
 If a MicroBrute is connected after launch, open the port menu in the top bar (the pill at
-the top shows the current port), pick it from the list, and press **Connect**.
+the top shows the current port), pick it from the list, and press **Connect**. The bottom
+of the port menu also has a clickable **MIDI backend** switch between ALSA and PipeWire.
 
 ### Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |
-| `Space` | Play / pause pattern preview |
+| `Space` | Play / pause pattern (preview audio or synth MIDI output) |
 | `Esc` | Stop playback / close popup |
 | `Left` / `Right` | Select previous / next step |
 | `Shift+Left` / `Shift+Right` | Select previous / next sequence |
@@ -144,7 +171,9 @@ Set `BRUTESEQ_NO_AUDIO=1` to disable audio entirely.
 `.mbseq` is a plain-text format: eight optional lines, each `N:` followed by up to 64
 space-separated steps, where a step is a decimal MIDI note number (`1`–`126`) or
 lowercase `x` for a rest. Missing sequences are empty; lines for sequence numbers outside
-1–8 or duplicate numbers are rejected with a line-numbered error.
+1–8 or duplicate numbers are rejected with a line-numbered error. Custom sequence names
+are optional and written as comment lines such as `# name 3: Bassline` before the sequence
+lines; other `#` comment lines are ignored when parsing.
 
 Example (the demo project's first two sequences):
 
@@ -159,8 +188,9 @@ with CRLF line endings, matching the format used by the MicroBrute community too
 
 ## USB / SysEx protocol notes
 
-The device speaks raw MIDI SysEx through the ALSA sequencer (not the raw MIDI device). The
-MicroBrute's manufacturer ID is `00 20 6B`; frames are:
+The device speaks raw MIDI SysEx through the ALSA sequencer (or PipeWire's native MIDI
+API when `--pipewire` is selected), not the raw MIDI device. The MicroBrute's manufacturer
+ID is `00 20 6B`; frames are:
 
 | Purpose | Frame |
 | --- | --- |
@@ -202,7 +232,9 @@ of a sequence. Sequence slots are 0–7 (displayed as 01–08).
   group and a desktop session).
 - **Every read/write fails or times out.** Try another USB port/cable; avoid hubs. Large
   transfers are paced and retried by the MIDI engine. Check the activity log for the exact
-  SysEx exchange.
+  SysEx exchange. If the ALSA sequencer has trouble seeing the synth, try `--pipewire`
+  (requires a PipeWire build with `libpipewire-0.3-dev`; the port menu also switches
+  backends).
 - **No sound from the preview.** The synth uses the default SDL audio device. Verify
   `aplay`/PipeWire/PulseAudio works, or unset `BRUTESEQ_NO_AUDIO`. Without audio the editor
   and hardware transfer still work normally.
@@ -223,6 +255,7 @@ src/
   protocol.h/.cpp     SysEx frame encoding/decoding and device parameters
   midi_transport.h    transport interface
   alsa_midi.cpp       ALSA sequencer raw SysEx transport with port discovery
+  pipewire_midi.cpp   optional native PipeWire MIDI SysEx transport and port discovery
   mock_midi.cpp       virtual MicroBrute used for --demo
   midi_engine.h/.cpp  asynchronous read/write queue, retries, timeouts
   audio_preview.h/.cpp  optional SDL preview synth

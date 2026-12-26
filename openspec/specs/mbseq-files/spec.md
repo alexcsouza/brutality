@@ -8,10 +8,12 @@ MicroBrute sequences.
 ## Requirements
 
 ### Requirement: Project serialization
-The system SHALL serialize a project as exactly eight lines numbered `1:` through `8:`
-in ascending order, each terminated by CRLF (`\r\n`). Each active step SHALL be written
+The system SHALL serialize a project as exactly eight sequence lines numbered `1:` through
+`8:` in ascending order, each terminated by CRLF (`\r\n`). Each active step SHALL be written
 as a space-separated decimal MIDI note number or lowercase `x` for a rest, in step order,
 with no trailing spaces. Empty sequences SHALL still emit their header line with no steps.
+Sequences with a non-empty custom name SHALL emit an optional `# name N: Label` comment
+line immediately before their sequence line; unnamed sequences SHALL emit no extra lines.
 
 #### Scenario: Serializing rest and note steps
 - **WHEN** sequence 1 contains note 36, rest, note 48
@@ -24,10 +26,12 @@ with no trailing spaces. Empty sequences SHALL still emit their header line with
 ### Requirement: Flexible project parsing
 The system SHALL parse `.mbseq` text accepting CRLF or LF line endings, an optional
 UTF-8 BOM, sequence lines in any order, and omitted sequences (treated as empty).
-Continuation lines without a numeric header SHALL append steps to the current sequence.
-Rest tokens SHALL include `x`, `X`, and `-`; decimal `127` SHALL also be treated as a
-rest. A step token of `0` SHALL terminate the current sequence so subsequent tokens on
-that line or in continuation lines are ignored.
+Comment lines beginning with `#` SHALL be ignored except that `# name N: Label` metadata
+SHALL assign the custom name for sequence `N` when `N` is 1–8. Continuation lines without
+a numeric header SHALL append steps to the current sequence. Rest tokens SHALL include
+`x`, `X`, and `-`; decimal `127` SHALL also be treated as a rest. A step token of `0`
+SHALL terminate the current sequence so subsequent tokens on that line or in continuation
+lines are ignored.
 
 #### Scenario: Out-of-order and wrapped lines parse
 - **WHEN** input defines sequence 3 across a header line and a continuation line before defining sequence 1

@@ -52,6 +52,17 @@ inline void endPanel(const PanelScope& ps) {
     ImGui::Dummy(ps.s);
 }
 
+// Standard top-right minimize/expand affordance used by every container panel.
+inline bool panelMinimizeButton(const char* id, ImVec2 pos, bool minimized) {
+    ImGui::SetCursorScreenPos(pos);
+    ButtonOptions opts;
+    opts.variant = ButtonVariant::Secondary;
+    opts.icon = minimized ? Icon::ChevronRight : Icon::ChevronDown;
+    opts.iconSize = 11.0f;
+    opts.tooltip = minimized ? "Expand container" : "Minimize container";
+    return button(id, std::string(), ImVec2(24.0f, 24.0f), opts);
+}
+
 inline void gapY(float h) {
     ImGui::Dummy(ImVec2(1.0f, h));
 }

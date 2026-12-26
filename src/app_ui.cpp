@@ -68,12 +68,15 @@ void App::renderFrame() {
     OpResult result;
     while (engine_.pollResult(result)) handleResult(result);
 
+    panelDropRects_.clear();
+
     if (!droppedFiles_.empty() && !isBusy() && !modalOpen()) {
         const std::string path = droppedFiles_.front();
         droppedFiles_.erase(droppedFiles_.begin());
         requestOpenFromDrop(path);
     }
 
+    serviceSynthNote();
     updatePlayback();
 
     handleShortcuts();
@@ -121,8 +124,10 @@ void App::renderFrame() {
 
     // Responsive column widths: keep all three panes inside the horizontal screen width.
     const float usableW = std::max(1.0f, contentW - 2.0f * kPad - 2.0f * kGap);
-    float leftW = std::clamp(contentW * 0.19f, 180.0f, kLeftW);
-    float rightW = std::clamp(contentW * 0.21f, 205.0f, kRightW);
+    float leftW = leftPaneWidth_ > 0.0f ? leftPaneWidth_ : std::clamp(contentW * 0.19f, 180.0f, kLeftW);
+    float rightW = rightPaneWidth_ > 0.0f ? rightPaneWidth_ : std::clamp(contentW * 0.21f, 205.0f, kRightW);
+    leftW = std::clamp(leftW, 150.0f, std::max(150.0f, usableW * 0.45f));
+    rightW = std::clamp(rightW, 170.0f, std::max(170.0f, usableW * 0.45f));
     const float minCenterW = 300.0f;
     if (usableW - leftW - rightW < minCenterW) {
         const float deficit = minCenterW - (usableW - leftW - rightW);
@@ -156,10 +161,65 @@ void App::renderFrame() {
     renderCenter(centerX, baseY, centerW, paneH);
     renderInspector(inspectorX, baseY, rightW, paneH);
 
+    // Draggable splitters in the gaps around the center editor.
+    {
+        ImDrawList* contentDl = ImGui::GetWindowDrawList();
+        const float midY = baseY + paneH * 0.5f;
+        auto resizeHandle = [&](const char* id, float x, bool rightSide, const char* tooltip) {
+            ImGui::PushID(id);
+            const float hitW = 14.0f;
+            ImGui::SetCursorScreenPos(ImVec2(x - hitW * 0.5f, baseY));
+            ImGui::InvisibleButton("##resize", ImVec2(hitW, paneH));
+            const bool hovered = ImGui::IsItemHovered();
+            const bool active = ImGui::IsItemActive();
+            if (hovered || active) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+            if (active && ImGui::IsMouseDown(0)) {
+                const float dx = ImGui::GetIO().MouseDelta.x;
+                if (!rightSide) {
+                    const float maxW = std::max(150.0f, usableW - rightW - minCenterW);
+                    leftW = std::clamp(leftW + dx, 150.0f, maxW);
+                    if (leftPaneWidth_ != leftW) layoutConfigDirty_ = true;
+                    leftPaneWidth_ = leftW;
+                } else {
+                    const float maxW = std::max(170.0f, usableW - leftW - minCenterW);
+                    rightW = std::clamp(rightW - dx, 170.0f, maxW);
+                    if (rightPaneWidth_ != rightW) layoutConfigDirty_ = true;
+                    rightPaneWidth_ = rightW;
+                }
+            }
+            if (hovered && ImGui::IsMouseDoubleClicked(0)) {
+                if (!rightSide) leftPaneWidth_ = 0.0f;
+                else rightPaneWidth_ = 0.0f;
+                layoutConfigDirty_ = true;
+            }
+            if (ImGui::IsItemHovered() && !active) ImGui::SetTooltip("%s", tooltip);
+
+            const ImU32 gripCol = active ? color::Accent
+                                         : (hovered ? color::AccentText : withAlpha(color::BorderStrong, 0.85f));
+            contentDl->AddRectFilled(ImVec2(x - 2.0f, midY - 28.0f), ImVec2(x + 2.0f, midY + 28.0f), gripCol, 2.0f);
+            if (hovered || active) {
+                contentDl->AddCircleFilled(ImVec2(x, midY - 10.0f), 1.4f, color::OnAccent, 8);
+                contentDl->AddCircleFilled(ImVec2(x, midY), 1.4f, color::OnAccent, 8);
+                contentDl->AddCircleFilled(ImVec2(x, midY + 10.0f), 1.4f, color::OnAccent, 8);
+            }
+            ImGui::PopID();
+        };
+        resizeHandle("left_resize", sidebarX + leftW + kGap * 0.5f, false,
+                     "Drag to resize the left container · double-click to reset");
+        resizeHandle("right_resize", inspectorX - kGap * 0.5f, true,
+                     "Drag to resize the right container · double-click to reset");
+    }
+    processPanelDragAndDrop();
+
     // Give the main content child its vertical scroll extent.
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + totalH));
     ImGui::Dummy(ImVec2(1.0f, 1.0f));
     ImGui::EndChild();
+
+    if (layoutConfigDirty_ && !ImGui::IsMouseDown(0)) {
+        saveLayoutConfig();
+        layoutConfigDirty_ = false;
+    }
 
     renderFooter(display.x, kFootH);
     renderToasts();
@@ -426,7 +486,12 @@ void App::renderTopBar(float width, float height) {
             dl->AddCircleFilled(dotC, 3.6f, dotCol, 16);
             const std::string title = info != nullptr ? fitText(fonts.bodyMed, portLabel(*info), devW - 62.0f) : "No MIDI ports";
             drawText(dl, ImVec2(devPos.x + 28.0f, devPos.y + 4.0f), color::Text, title, fonts.bodyMed);
-            const std::string sub = connecting_ ? "Opening MIDI port..." : (info != nullptr && info->isDemo ? "Built-in virtual device" : "ALSA sequencer MIDI port");
+            const std::string sub = connecting_ ? "Opening MIDI port..."
+                                                : (info != nullptr && info->isDemo
+                                                       ? "Built-in virtual device"
+                                                       : (info != nullptr && info->isPipewire
+                                                              ? "PipeWire MIDI port"
+                                                              : "ALSA sequencer MIDI port"));
             drawText(dl, ImVec2(devPos.x + 28.0f, devPos.y + 23.0f), color::TextDim, fitText(fonts.small, sub, devW - 60.0f),
                      fonts.small);
             drawIcon(dl, Icon::ChevronDown, ImVec2(devPos.x + devW - 18.0f, devPos.y + ctrlH * 0.5f), 10.0f,
@@ -442,9 +507,11 @@ void App::renderTopBar(float width, float height) {
             const float rowH = 48.0f;
             const float popupW = std::max(devW + 70.0f, 360.0f);
             const float hintH = 34.0f;
+            const float backendH = 32.0f;
             ImGui::SetNextWindowPos(ImVec2(std::min(devPos.x, width - popupW - 14.0f), kTopH - 4.0f), ImGuiCond_Appearing);
-            ImGui::SetNextWindowSize(ImVec2(popupW + 16.0f, 16.0f + static_cast<float>(count) * rowH + hintH),
-                                     ImGuiCond_Always);
+            ImGui::SetNextWindowSize(
+                ImVec2(popupW + 16.0f, 16.0f + static_cast<float>(count) * rowH + backendH + hintH),
+                ImGuiCond_Always);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
             ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 13.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
@@ -483,8 +550,11 @@ void App::renderTopBar(float width, float height) {
                     std::string title = portLabel(port);
                     title = fitText(fonts.bodyMed, title, std::max(60.0f, rightLimit - (rp.x + 28.0f)));
                     drawText(pdl, ImVec2(rp.x + 28.0f, rp.y + 5.0f), color::Text, title, fonts.bodyMed);
-                    const std::string sub = fitText(fonts.small, port.isDemo ? "Works without hardware - patterns stay in this app"
-                                                                              : port.id + "  ·  ALSA MIDI port",
+                    const std::string portSub = port.isDemo
+                                                    ? "Works without hardware - patterns stay in this app"
+                                                    : port.id + (port.isPipewire ? "  ·  PipeWire MIDI port"
+                                                                                 : "  ·  ALSA MIDI port");
+                    const std::string sub = fitText(fonts.small, portSub,
                                                     std::max(60.0f, rightLimit - (rp.x + 28.0f)));
                     drawText(pdl, ImVec2(rp.x + 28.0f, rp.y + 24.0f), color::TextDim, sub, fonts.small);
                     if (!typeText.empty()) {
@@ -502,8 +572,37 @@ void App::renderTopBar(float width, float height) {
                     }
                     ImGui::PopID();
                 }
+                // MIDI backend switch.
+                {
+                    const ImVec2 backendPos(base.x + 8.0f, base.y + static_cast<float>(count) * rowH + 4.0f);
+                    ImGui::SetCursorScreenPos(backendPos);
+                    ImGui::PushID("midi_backend");
+                    const bool backendClicked = ImGui::InvisibleButton("toggle", ImVec2(rowW, 24.0f));
+                    const bool backendHovered = ImGui::IsItemHovered();
+                    if (backendHovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    pdl->AddRectFilled(backendPos, ImVec2(backendPos.x + rowW, backendPos.y + 24.0f),
+                                       backendHovered ? color::CardHover : color::Card, 8.0f);
+                    pdl->AddRect(ImVec2(backendPos.x + 0.5f, backendPos.y + 0.5f),
+                                 ImVec2(backendPos.x + rowW - 0.5f, backendPos.y + 23.5f),
+                                 backendHovered ? color::BorderStrong : color::Border, 8.0f, 0, 1.0f);
+                    const std::string backendName = backend_ == MidiBackend::Pipewire ? "PipeWire" : "ALSA";
+                    const std::string backendText = "MIDI backend: " + backendName + "  ·  click to switch";
+                    drawText(pdl, ImVec2(backendPos.x + 10.0f, backendPos.y + 5.0f), color::TextSoft,
+                             fitText(fonts.small, backendText, rowW - 20.0f), fonts.small);
+                    if (backendClicked) {
+                        backend_ = backend_ == MidiBackend::Pipewire ? MidiBackend::Alsa : MidiBackend::Pipewire;
+                        refreshPorts();
+                        const bool pw = backend_ == MidiBackend::Pipewire;
+                        statusIsError_ = pw && !pipewireSupportAvailable();
+                        statusMessage_ = pw ? (pipewireSupportAvailable() ? "MIDI backend: PipeWire"
+                                                                         : "PipeWire support is not available in this build")
+                                            : "MIDI backend: ALSA";
+                    }
+                    ImGui::PopID();
+                }
                 // Hint at the bottom of the menu.
-                const ImVec2 hintPos(base.x + 8.0f, base.y + static_cast<float>(count) * rowH + 7.0f);
+                const ImVec2 hintPos(base.x + 8.0f,
+                                     base.y + static_cast<float>(count) * rowH + backendH + 4.0f);
                 drawIcon(pdl, Icon::Info, ImVec2(hintPos.x + 6.0f, hintPos.y + 7.0f), 11.0f, color::TextMuted, 1.4f);
                 drawText(pdl, ImVec2(hintPos.x + 18.0f, hintPos.y), color::TextMuted,
                          fitText(fonts.small, "Pick a port, then press Connect. MicroBrute USB ports are detected.",
@@ -535,191 +634,276 @@ void App::renderSidebar(float x, float y, float width, float height) {
                       ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
     {
         const float w = ImGui::GetContentRegionAvail().x;
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-
-        // Section header.
-        {
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            drawSpaced(dl, ImVec2(p.x + 2.0f, p.y + 7.0f), color::TextDim, "SEQUENCES", fonts.smallMed, 1.5f);
-            drawTextRight(dl, p.x + w - 2.0f, p.y + 8.0f, color::TextMuted, "8 PATTERNS", fonts.monoSmall);
-            gapY(28.0f);
+        bool first = true;
+        for (const std::string& id : leftPanels_) {
+            if (!first) gapY(12.0f);
+            first = false;
+            renderSideContainer(id, w, "left");
         }
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+}
 
-        // Sequence cards.
-        const float cardH = 54.0f;
-        const float cardGap = 6.0f;
-        for (int i = 0; i < kNumSequences; ++i) {
-            const Sequence& seq = project_[static_cast<size_t>(i)];
-            const bool selected = i == selectedSlot_;
-            const bool modified = unsavedToDevice_[static_cast<size_t>(i)];
-            const bool playingThis = playState_ != PlayState::Stopped && playSlot_ == i;
-            PanelScope ps = beginPanel(ImVec2(w, cardH), selected ? color::PanelRaised : color::Panel,
-                                       selected ? color::AccentBorder : color::Border, 12.0f);
-            const ImVec2 p = ps.p;
+void App::renderSideContainer(const std::string& id, float w, const char* column) {
+    using namespace ui;
+    using namespace uid;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
 
-            ImGui::PushID(i);
-            const bool clicked = hitBox("seq_card", p, ps.s);
-            const bool hovered = ImGui::IsItemHovered();
-            ImGui::PopID();
-
-            if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            if (hovered && !selected) {
-                dl->AddRectFilled(ImVec2(p.x + 1.0f, p.y + 1.0f), ImVec2(p.x + w - 1.0f, p.y + cardH - 1.0f),
-                                  rgb(0x1F2632, 0.72f), 11.0f);
-            }
-            if (selected) {
-                dl->AddRectFilled(ImVec2(p.x + 1.0f, p.y + 11.0f), ImVec2(p.x + 4.0f, p.y + cardH - 11.0f), color::Accent,
-                                  1.5f);
-            }
-
-            // Index badge.
-            const ImVec2 bp(p.x + 12.0f, p.y + 12.0f);
-            dl->AddRectFilled(bp, ImVec2(bp.x + 30.0f, bp.y + 30.0f), selected ? color::Accent : color::Card, 8.0f);
-            const std::string num = pad2(i + 1);
-            const ImVec2 numSz = measure(num, fonts.monoMed);
-            drawText(dl, ImVec2(bp.x + (30.0f - numSz.x) * 0.5f, bp.y + (30.0f - numSz.y) * 0.5f - 0.5f),
-                     selected ? color::OnAccent : (hovered ? color::Text : color::TextDim), num, fonts.monoMed);
-
-            // Text block.
-            const float textX = p.x + 52.0f;
-            const float miniW = 58.0f;
-            const float miniX = p.x + w - miniW - 10.0f;
-            const float textMax = std::max(40.0f, miniX - textX - 6.0f);
-            drawText(dl, ImVec2(textX, p.y + 7.0f), selected ? color::Text : (hovered ? color::Text : color::TextSoft),
-                     fitText(fonts.bodyMed, "Sequence " + num, textMax), fonts.bodyMed);
-            std::string sub;
-            if (seq.empty()) {
-                sub = "Empty";
-            } else {
-                sub = std::to_string(seq.length) + " step" + (seq.length == 1 ? "" : "s") + "  ·  " +
-                      std::to_string(seq.noteCount()) + " note" + (seq.noteCount() == 1 ? "" : "s");
-            }
-            drawText(dl, ImVec2(textX, p.y + 28.0f), color::TextDim, fitText(fonts.small, sub, textMax), fonts.small);
-
-            // Mini pattern preview.
-            dl->AddRectFilled(ImVec2(miniX, p.y + 8.0f), ImVec2(miniX + miniW, p.y + 46.0f), color::Inset, 6.0f);
-            if (!seq.empty()) {
-                const float innerX = miniX + 4.0f;
-                const float innerW = miniW - 8.0f;
-                const float bottom = p.y + 42.0f;
-                const int n = std::max(1, seq.length);
-                const float stepW = innerW / static_cast<float>(n);
-                for (int s = 0; s < seq.length && s < kMaxSteps; ++s) {
-                    if (seq.isNoteAt(s)) {
-                        const float norm = std::clamp((static_cast<float>(seq.at(s)) - 24.0f) / 72.0f, 0.0f, 1.0f);
-                        const float h = 7.0f + norm * 22.0f;
-                        const float bw = std::max(1.2f, std::min(4.0f, stepW * 0.58f));
-                        const float bx = innerX + static_cast<float>(s) * stepW + (stepW - bw) * 0.5f;
-                        dl->AddRectFilled(ImVec2(bx, bottom - h), ImVec2(bx + bw, bottom), noteColor(seq.at(s)), 1.0f);
-                    } else {
-                        const float cx = innerX + (static_cast<float>(s) + 0.5f) * stepW;
-                        dl->AddCircleFilled(ImVec2(cx, bottom - 1.5f), 0.8f, withAlpha(color::TextMuted, 0.65f), 6);
-                    }
-                }
-            } else {
-                drawTextCentered(dl, ImVec2(miniX + miniW * 0.5f, p.y + 27.0f), color::TextMuted, "empty", fonts.monoSmall);
-            }
-
-            if (modified) {
-                dl->AddCircleFilled(ImVec2(p.x + w - 8.0f, p.y + 8.0f), 5.0f, withAlpha(color::Accent, 0.22f), 16);
-                dl->AddCircleFilled(ImVec2(p.x + w - 8.0f, p.y + 8.0f), 2.8f, color::Accent, 14);
-            }
-            if (playingThis && playState_ == PlayState::Playing) {
-                dl->AddCircleFilled(ImVec2(p.x + w - 8.0f, p.y + 8.0f), 2.8f, color::Green, 14);
-            }
-
-            if (clicked) selectSlot(i);
-            if (hovered && !ImGui::IsMouseDown(0)) {
-                std::string tip = "Select Sequence " + num;
-                if (modified) tip += " (modified, not yet sent)";
-                ImGui::SetTooltip("%s", tip.c_str());
-            }
-            endPanel(ps);
-            if (i + 1 < kNumSequences) gapY(cardGap);
-        }
-        gapY(12.0f);
-
-        // Project file block.
+    if (id == "sidebar.sequences") {
         {
-            const float panelH = 114.0f;
+            const bool minimized = isPanelMinimized("sidebar.sequences");
+            const float rowH = 50.0f;
+            const float rowGap = 4.0f;
+            const float headerH = 38.0f;
+            const float expandedH =
+                headerH + static_cast<float>(kNumSequences) * rowH + static_cast<float>(kNumSequences - 1) * rowGap + 10.0f;
+            const float panelH = minimized ? 40.0f : expandedH;
             PanelScope ps = beginPanel(ImVec2(w, panelH));
             const ImVec2 p = ps.p;
-            drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 12.0f), color::TextDim, "PROJECT FILE", fonts.smallMed, 1.4f);
-            if (docDirty_) {
-                drawPill(dl, ImVec2(p.x + w - 14.0f - pillWidth("UNSAVED", fonts.monoSmall), p.y + 10.5f), "UNSAVED",
-                         color::AccentSoft, color::AccentText, fonts.monoSmall, 18.0f);
-            } else if (!currentFile_.empty()) {
-                drawPill(dl, ImVec2(p.x + w - 14.0f - pillWidth("SAVED", fonts.monoSmall), p.y + 10.5f), "SAVED",
-                         color::GreenSoft, color::Green, fonts.monoSmall, 18.0f);
+            registerPanelSurface(id, column, p.x, p.y, ps.s.x, ps.s.y);
+            drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 12.0f), color::TextDim, "SEQUENCES", fonts.smallMed, 1.5f);
+            drawTextRight(dl, p.x + w - 70.0f, p.y + 13.0f, color::TextMuted, "8 PATTERNS", fonts.monoSmall);
+            panelDragHandle(id, p.x + w - 64.0f, p.y + 8.0f);
+            if (panelMinimizeButton("sidebar.sequences.min", ImVec2(p.x + w - 36.0f, p.y + 8.0f), minimized)) {
+                if (renamingSlot_ >= 0) commitRenameSequence();
+                togglePanelMinimized("sidebar.sequences");
             }
 
-            drawIcon(dl, Icon::File, ImVec2(p.x + 22.0f, p.y + 42.0f), 14.0f, color::TextDim, 1.5f);
-            const std::string name =
-                currentFile_.empty() ? "Untitled project" : std::filesystem::path(currentFile_).filename().string();
-            drawText(dl, ImVec2(p.x + 36.0f, p.y + 33.0f), currentFile_.empty() ? color::TextSoft : color::Text,
-                     fitText(fonts.bodyMed, name, w - 52.0f), fonts.bodyMed);
-            const std::string sub = currentFile_.empty()
-                                        ? "In-memory patterns  ·  Save to a .mbseq file"
-                                        : tailFit(std::filesystem::path(currentFile_).parent_path().string(), w - 52.0f,
-                                                  fonts.small);
-            drawText(dl, ImVec2(p.x + 36.0f, p.y + 53.0f), color::TextDim, sub, fonts.small);
+            if (!minimized) {
+                float rowY = p.y + headerH;
+                for (int i = 0; i < kNumSequences; ++i) {
+                    Sequence& seq = project_[static_cast<size_t>(i)];
+                    const bool selected = i == selectedSlot_;
+                    const bool modified = unsavedToDevice_[static_cast<size_t>(i)];
+                    const bool playingThis = playState_ != PlayState::Stopped && playSlot_ == i;
+                    const ImVec2 rp(p.x + 10.0f, rowY);
+                    const float rowW = w - 20.0f;
 
-            const float gap = 8.0f;
-            const float bw = std::floor((w - 28.0f - gap) * 0.5f);
-            ButtonOptions openOpts;
-            openOpts.variant = ButtonVariant::Secondary;
-            openOpts.icon = Icon::Folder;
-            openOpts.iconSize = 15.0f;
-            openOpts.enabled = canEdit();
-            openOpts.tooltip = "Open an Arturia .mbseq file (Ctrl+O)";
-            ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 72.0f));
-            if (button("side.open", "Open", ImVec2(bw, 32.0f), openOpts)) requestOpenDialog();
+                    ImGui::PushID(i);
+                    const bool clicked = hitBox("seq_row", rp, ImVec2(rowW, rowH));
+                    const bool hovered = ImGui::IsItemHovered();
+                    ImGui::PopID();
 
-            ButtonOptions saveOpts;
-            saveOpts.variant = ButtonVariant::Secondary;
-            saveOpts.icon = Icon::Save;
-            saveOpts.iconSize = 15.0f;
-            saveOpts.enabled = canEdit();
-            saveOpts.tooltip = "Save the project as a .mbseq file (Ctrl+Shift+S)";
-            ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f + bw + gap, p.y + 72.0f));
-            if (button("side.saveas", "Save as", ImVec2(w - 28.0f - bw - gap, 32.0f), saveOpts)) requestSaveAs();
+                    const ImU32 rowBg = selected ? color::PanelRaised : (hovered ? color::Card : color::Inset);
+                    const ImU32 rowBorder =
+                        selected ? color::AccentBorder : (hovered ? color::Border : color::BorderSoft);
+                    dl->AddRectFilled(rp, ImVec2(rp.x + rowW, rp.y + rowH), rowBg, 9.0f);
+                    dl->AddRect(ImVec2(rp.x + 0.5f, rp.y + 0.5f), ImVec2(rp.x + rowW - 0.5f, rp.y + rowH - 0.5f),
+                                rowBorder, 9.0f, 0, selected ? 1.4f : 1.0f);
+                    if (selected) {
+                        dl->AddRectFilled(ImVec2(rp.x + 1.0f, rp.y + 9.0f), ImVec2(rp.x + 4.0f, rp.y + rowH - 9.0f),
+                                          color::Accent, 1.5f);
+                    }
+                    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+                    // Index badge.
+                    const ImVec2 bp(rp.x + 8.0f, rp.y + 11.0f);
+                    dl->AddRectFilled(bp, ImVec2(bp.x + 28.0f, bp.y + 28.0f), selected ? color::Accent : color::Card, 7.0f);
+                    const std::string num = pad2(i + 1);
+                    const ImVec2 numSz = measure(num, fonts.monoMed);
+                    drawText(dl, ImVec2(bp.x + (28.0f - numSz.x) * 0.5f, bp.y + (28.0f - numSz.y) * 0.5f - 0.5f),
+                             selected ? color::OnAccent : (hovered ? color::Text : color::TextDim), num, fonts.monoMed);
+
+                    // Text block and mini pattern.
+                    const float textX = rp.x + 44.0f;
+                    const float miniW = 54.0f;
+                    const float miniH = 34.0f;
+                    const float miniX = rp.x + rowW - miniW - 24.0f;
+                    const float miniY = rp.y + 8.0f;
+                    const float textMax = std::max(40.0f, miniX - textX - 6.0f);
+
+                    if (renamingSlot_ == i) {
+                        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
+                        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
+                        ImGui::PushStyleColor(ImGuiCol_FrameBg, color::Inset);
+                        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, color::Card);
+                        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, color::Card);
+                        ImGui::PushStyleColor(ImGuiCol_Border, color::AccentBorder);
+                        ImGui::PushStyleColor(ImGuiCol_Text, color::Text);
+                        ImGui::SetCursorScreenPos(ImVec2(textX, rp.y + 4.0f));
+                        ImGui::SetNextItemWidth(textMax);
+                        if (renameFocusRequested_) {
+                            ImGui::SetKeyboardFocusHere();
+                            renameFocusRequested_ = false;
+                        }
+                        const bool submitted =
+                            ImGui::InputText("##seq_name", renameBuffer_, sizeof(renameBuffer_),
+                                             ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+                        const bool deactivated = ImGui::IsItemDeactivated();
+                        const bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+                        ImGui::PopStyleColor(5);
+                        ImGui::PopStyleVar(2);
+                        if (submitted) {
+                            commitRenameSequence();
+                        } else if (deactivated) {
+                            if (escape) cancelRenameSequence();
+                            else commitRenameSequence();
+                        }
+                    } else {
+                        drawText(dl, ImVec2(textX, rp.y + 7.0f),
+                                 selected ? color::Text : (hovered ? color::Text : color::TextSoft),
+                                 fitText(fonts.bodyMed, sequenceDisplayName(seq, i), textMax), fonts.bodyMed);
+                    }
+
+                    std::string sub;
+                    if (seq.empty()) {
+                        sub = "Empty";
+                    } else {
+                        sub = std::to_string(seq.length) + " step" + (seq.length == 1 ? "" : "s") + "  ·  " +
+                              std::to_string(seq.noteCount()) + " note" + (seq.noteCount() == 1 ? "" : "s");
+                    }
+                    drawText(dl, ImVec2(textX, rp.y + 28.0f), color::TextDim, fitText(fonts.small, sub, textMax),
+                             fonts.small);
+
+                    dl->AddRectFilled(ImVec2(miniX, miniY), ImVec2(miniX + miniW, miniY + miniH), color::Inset, 6.0f);
+                    if (!seq.empty()) {
+                        const float innerX = miniX + 4.0f;
+                        const float innerW = miniW - 8.0f;
+                        const float bottom = miniY + miniH - 4.0f;
+                        const int n = std::max(1, seq.length);
+                        const float stepW = innerW / static_cast<float>(n);
+                        for (int s = 0; s < seq.length && s < kMaxSteps; ++s) {
+                            if (seq.isNoteAt(s)) {
+                                const float norm =
+                                    std::clamp((static_cast<float>(seq.at(s)) - 24.0f) / 72.0f, 0.0f, 1.0f);
+                                const float h = 6.0f + norm * 18.0f;
+                                const float bw = std::max(1.2f, std::min(4.0f, stepW * 0.58f));
+                                const float bx = innerX + static_cast<float>(s) * stepW + (stepW - bw) * 0.5f;
+                                dl->AddRectFilled(ImVec2(bx, bottom - h), ImVec2(bx + bw, bottom), noteColor(seq.at(s)),
+                                                  1.0f);
+                            } else {
+                                const float cx = innerX + (static_cast<float>(s) + 0.5f) * stepW;
+                                dl->AddCircleFilled(ImVec2(cx, bottom - 1.5f), 0.8f,
+                                                    withAlpha(color::TextMuted, 0.65f), 6);
+                            }
+                        }
+                    } else {
+                        drawTextCentered(dl, ImVec2(miniX + miniW * 0.5f, miniY + miniH * 0.5f), color::TextMuted,
+                                         "empty", fonts.monoSmall);
+                    }
+
+                    const ImVec2 dotPos(rp.x + rowW - 12.0f, rp.y + 12.0f);
+                    if (modified) {
+                        dl->AddCircleFilled(dotPos, 5.0f, withAlpha(color::Accent, 0.22f), 16);
+                        dl->AddCircleFilled(dotPos, 2.8f, color::Accent, 14);
+                    }
+                    if (playingThis && playState_ == PlayState::Playing) {
+                        dl->AddCircleFilled(dotPos, 2.8f, color::Green, 14);
+                    }
+
+                    if (clicked && renamingSlot_ != i) selectSlot(i);
+                    const bool doubleClicked =
+                        hovered && ImGui::IsMouseDoubleClicked(0) && ImGui::GetIO().MousePos.x < miniX &&
+                        renamingSlot_ < 0 && canEdit();
+                    if (doubleClicked) beginRenameSequence(i);
+                    if (hovered && !ImGui::IsMouseDown(0) && renamingSlot_ != i) {
+                        std::string tip = "Select " + sequenceDisplayName(seq, i) +
+                                          "  ·  double-click the name to rename";
+                        if (modified) tip += "  ·  modified, not yet sent";
+                        ImGui::SetTooltip("%s", tip.c_str());
+                    }
+                    rowY += rowH + rowGap;
+                }
+            }
             endPanel(ps);
         }
-        gapY(12.0f);
-
-        // Shortcut reference.
+    } else if (id == "sidebar.project") {
         {
+            const bool minimized = isPanelMinimized("sidebar.project");
+            const float panelH = minimized ? 40.0f : 114.0f;
+            PanelScope ps = beginPanel(ImVec2(w, panelH));
+            const ImVec2 p = ps.p;
+            registerPanelSurface(id, column, p.x, p.y, ps.s.x, ps.s.y);
+            drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 12.0f), color::TextDim, "PROJECT FILE", fonts.smallMed, 1.4f);
+            if (docDirty_) {
+                drawPill(dl, ImVec2(p.x + w - 70.0f - pillWidth("UNSAVED", fonts.monoSmall), p.y + 10.5f), "UNSAVED",
+                         color::AccentSoft, color::AccentText, fonts.monoSmall, 18.0f);
+            } else if (!currentFile_.empty()) {
+                drawPill(dl, ImVec2(p.x + w - 70.0f - pillWidth("SAVED", fonts.monoSmall), p.y + 10.5f), "SAVED",
+                         color::GreenSoft, color::Green, fonts.monoSmall, 18.0f);
+            }
+            panelDragHandle(id, p.x + w - 64.0f, p.y + 8.0f);
+            if (panelMinimizeButton("sidebar.project.min", ImVec2(p.x + w - 36.0f, p.y + 8.0f), minimized)) {
+                togglePanelMinimized("sidebar.project");
+            }
+
+            if (!minimized) {
+                drawIcon(dl, Icon::File, ImVec2(p.x + 22.0f, p.y + 42.0f), 14.0f, color::TextDim, 1.5f);
+                const std::string name =
+                    currentFile_.empty() ? "Untitled project" : std::filesystem::path(currentFile_).filename().string();
+                drawText(dl, ImVec2(p.x + 36.0f, p.y + 33.0f), currentFile_.empty() ? color::TextSoft : color::Text,
+                         fitText(fonts.bodyMed, name, w - 52.0f), fonts.bodyMed);
+                const std::string sub =
+                    currentFile_.empty()
+                        ? "In-memory patterns  ·  Save to a .mbseq file"
+                        : tailFit(std::filesystem::path(currentFile_).parent_path().string(), w - 52.0f, fonts.small);
+                drawText(dl, ImVec2(p.x + 36.0f, p.y + 53.0f), color::TextDim, sub, fonts.small);
+
+                const float gap = 8.0f;
+                const float bw = std::floor((w - 28.0f - gap) * 0.5f);
+                ButtonOptions openOpts;
+                openOpts.variant = ButtonVariant::Secondary;
+                openOpts.icon = Icon::Folder;
+                openOpts.iconSize = 15.0f;
+                openOpts.enabled = canEdit();
+                openOpts.tooltip = "Open an Arturia .mbseq file (Ctrl+O)";
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 72.0f));
+                if (button("side.open", "Open", ImVec2(bw, 32.0f), openOpts)) requestOpenDialog();
+
+                ButtonOptions saveOpts;
+                saveOpts.variant = ButtonVariant::Secondary;
+                saveOpts.icon = Icon::Save;
+                saveOpts.iconSize = 15.0f;
+                saveOpts.enabled = canEdit();
+                saveOpts.tooltip = "Save the project as a .mbseq file (Ctrl+Shift+S)";
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f + bw + gap, p.y + 72.0f));
+                if (button("side.saveas", "Save as", ImVec2(w - 28.0f - bw - gap, 32.0f), saveOpts)) requestSaveAs();
+            }
+            endPanel(ps);
+        }
+    } else if (id == "sidebar.shortcuts") {
+        {
+            const bool minimized = isPanelMinimized("sidebar.shortcuts");
             struct Row {
                 const char* key;
                 const char* action;
             };
             static const Row rows[] = {
-                {"SPACE", "Play / pause preview"},
+                {"SPACE", "Play / pause pattern"},
                 {"X", "Toggle note / rest"},
                 {"ARROWS", "Pick step, up/down pitches"},
                 {"ENTER", "Audition selected note"},
                 {"CTRL+S", "Save file"},
             };
             const float rowH = 21.0f;
-            const float panelH = 36.0f + static_cast<float>(sizeof(rows) / sizeof(rows[0])) * rowH + 8.0f;
-            PanelScope ps = beginPanel(ImVec2(w, panelH), color::Panel, color::Border);
+            const float expandedH =
+                36.0f + static_cast<float>(sizeof(rows) / sizeof(rows[0])) * rowH + 8.0f;
+            PanelScope ps = beginPanel(ImVec2(w, minimized ? 40.0f : expandedH), color::Panel, color::Border);
             const ImVec2 p = ps.p;
+            registerPanelSurface(id, column, p.x, p.y, ps.s.x, ps.s.y);
             drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 12.0f), color::TextDim, "SHORTCUTS", fonts.smallMed, 1.4f);
-            for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
-                const float y = p.y + 34.0f + static_cast<float>(i) * rowH;
-                const float kw = pillWidth(rows[i].key, fonts.monoSmall, 6.0f);
-                dl->AddRectFilled(ImVec2(p.x + 14.0f, y), ImVec2(p.x + 14.0f + kw, y + 17.0f), color::Inset, 5.0f);
-                dl->AddRect(ImVec2(p.x + 14.5f, y + 0.5f), ImVec2(p.x + 14.0f + kw - 0.5f, y + 16.5f), color::BorderSoft, 5.0f,
-                            0, 1.0f);
-                drawText(dl, ImVec2(p.x + 19.0f, y + 2.0f), color::TextSoft, rows[i].key, fonts.monoSmall);
-                drawText(dl, ImVec2(p.x + 86.0f, y + 1.0f), color::TextDim,
-                         fitText(fonts.small, rows[i].action, w - 100.0f), fonts.small);
+            panelDragHandle(id, p.x + w - 64.0f, p.y + 8.0f);
+            if (panelMinimizeButton("sidebar.shortcuts.min", ImVec2(p.x + w - 36.0f, p.y + 8.0f), minimized)) {
+                togglePanelMinimized("sidebar.shortcuts");
+            }
+            if (!minimized) {
+                for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
+                    const float y = p.y + 34.0f + static_cast<float>(i) * rowH;
+                    const float kw = pillWidth(rows[i].key, fonts.monoSmall, 6.0f);
+                    dl->AddRectFilled(ImVec2(p.x + 14.0f, y), ImVec2(p.x + 14.0f + kw, y + 17.0f), color::Inset, 5.0f);
+                    dl->AddRect(ImVec2(p.x + 14.5f, y + 0.5f), ImVec2(p.x + 14.0f + kw - 0.5f, y + 16.5f),
+                                color::BorderSoft, 5.0f, 0, 1.0f);
+                    drawText(dl, ImVec2(p.x + 19.0f, y + 2.0f), color::TextSoft, rows[i].key, fonts.monoSmall);
+                    drawText(dl, ImVec2(p.x + 86.0f, y + 1.0f), color::TextDim,
+                             fitText(fonts.small, rows[i].action, w - 100.0f), fonts.small);
+                }
             }
             endPanel(ps);
         }
+    } else {
+        renderInspectorContainer(id, w, column);
     }
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
 }
 
 // ---------------------------------------------------------------------------

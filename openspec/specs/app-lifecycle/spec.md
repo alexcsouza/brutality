@@ -11,9 +11,11 @@ Dear ImGui bootstrapping, asset lookup, build/install packaging, and headless co
 The application SHALL accept `--open <path>` or `--open=<path>` to specify a project file
 to open at startup, a positional `file.mbseq` argument as the open file when no `--open`
 value is set, `--demo` to force the virtual MicroBrute, `--no-auto-connect` to skip
-startup connection, `-h`/`--help` to print usage and exit 0, and `-v`/`--version` to print
-`BruteSeq <version>` and exit 0. `--open` without a following path SHALL print an error
-and exit 2, and any unknown option beginning with `-` SHALL print an error with a
+startup connection, `--pipewire`/`--alsa` and `--backend <alsa|pipewire>` (also
+`--backend=...` and `BRUTESEQ_MIDI_BACKEND`) to select the MIDI backend, `-h`/`--help` to
+print usage and exit 0, and `-v`/`--version` to print `BruteSeq <version>` and exit 0.
+`--open` without a following path or a missing/invalid `--backend` value SHALL print an
+error and exit 2, and any unknown option beginning with `-` SHALL print an error with a
 `--help` hint and exit 2.
 
 #### Scenario: Help exits successfully
@@ -33,7 +35,8 @@ and exit 2, and any unknown option beginning with `-` SHALL print an error with 
 - **THEN** it prints `BruteSeq 1.0.0` and exits 0
 
 ### Requirement: Startup port discovery and selection
-On construction the application SHALL discover ALSA ports and append the built-in demo
+On construction the application SHALL discover ports for the selected backend (ALSA by
+default, or PipeWire with `--pipewire`/`--backend pipewire`) and append the built-in demo
 port `demo:virtual`. Port selection SHALL preserve the previously selected port when it
 still exists, otherwise prefer the connected port, otherwise the first MicroBrute port,
 otherwise the first available port. If a startup file is specified, it SHALL be loaded
@@ -110,7 +113,9 @@ or an empty string when not found.
 
 ### Requirement: Build, install, and test packaging
 The CMake project SHALL define version 1.0.0, require C++17, locate SDL2, ALSA, and
-Threads via pkg-config/CMake, build vendored ImGui, the `bruteseq_core` static library,
+Threads via pkg-config/CMake, optionally locate `libpipewire-0.3` (defining
+`BRUTESEQ_HAVE_PIPEWIRE` when available) and otherwise build the graceful PipeWire stub,
+build vendored ImGui, the `bruteseq_core` static library,
 the `bruteseq` executable, and (when `BRUTESEQ_BUILD_TESTS` is ON) the headless
 `bruteseq_tests` executable registered with CTest as test `core`. The build SHALL copy
 `assets/` next to the build-tree binary. Installation SHALL place the binary in `bin/`,

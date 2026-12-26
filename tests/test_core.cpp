@@ -135,6 +135,12 @@ void testNoteNames() {
     CHECK_EQ(noteName(36), std::string("C2"));
     CHECK_EQ(noteName(126), std::string("F#9"));
     CHECK_EQ(std::string(pitchClassName(70)), std::string("A#"));
+    CHECK_EQ(defaultSequenceName(0), std::string("Sequence 01"));
+    CHECK_EQ(defaultSequenceName(7), std::string("Sequence 08"));
+    Sequence named;
+    CHECK_EQ(sequenceDisplayName(named, 2), std::string("Sequence 03"));
+    named.name = "Bassline";
+    CHECK_EQ(sequenceDisplayName(named, 2), std::string("Bassline"));
 }
 
 void testSequenceEditing() {
@@ -232,6 +238,29 @@ void testFileFormat() {
     CHECK_EQ(flexible.project[0].length, 2);  // zero stops the sequence
     CHECK_EQ(flexible.project[1].length, 0);
 
+    // Optional sequence-name metadata comments round-trip and are ignored by
+    // projects that do not use them.
+    {
+        Project named{};
+        named[0].name = "Bassline";
+        named[0].setNote(0, 36);
+        named[2].name = "Lead";
+        named[2].setNote(0, 60);
+        const std::string namedText = serializeProject(named);
+        CHECK(namedText.find("# name 1: Bassline\r\n1: 36\r\n") != std::string::npos);
+        CHECK_EQ(std::count(namedText.begin(), namedText.end(), '\n'), 10);
+        const ParseResult namedParsed = parseProject(namedText);
+        CHECK(namedParsed.ok);
+        CHECK_EQ(namedParsed.project[0].name, std::string("Bassline"));
+        CHECK_EQ(namedParsed.project[2].name, std::string("Lead"));
+        CHECK_EQ(static_cast<int>(namedParsed.project[2].at(0)), 60);
+        const ParseResult comments = parseProject("# comment\n# name 2: Arp\n2: 60\n");
+        CHECK(comments.ok);
+        CHECK_EQ(comments.project[1].name, std::string("Arp"));
+        CHECK_EQ(static_cast<int>(comments.project[1].at(0)), 60);
+        CHECK(!parseProject("# only a comment\n").ok);
+    }
+
     // Errors.
     CHECK(!parseProject("").ok);
     CHECK(!parseProject("hello 1 2 3").ok);
@@ -287,6 +316,53 @@ void testProtocolMessages() {
     CHECK(sysex::parseParameterReply(reply, 0x05, 0x38, value));
     CHECK_EQ(static_cast<int>(value), 16);
     CHECK(!sysex::parseParameterReply(reply, 0x05, 0x36, value));
+
+    // Real hardware returns the compact 11-byte parameter reply without padding.
+    const auto shortReply = hex("F0 00 20 6B 05 01 05 01 38 10 F7");
+    CHECK(sysex::parseParameterReply(shortReply, 0x05, 0x38, value));
+    CHECK_EQ(static_cast<int>(value), 16);
+    CHECK(!sysex::parseParameterReply(shortReply, 0x05, 0x36, value));
+    CHECK(!sysex::parseParameterReply(shortReply, 0x06, 0x38, value));
+    CHECK(!sysex::parseParameterReply(hex("F0 00 20 6B 05 01 05 01 38 F7"), 0x05, 0x38, value));
+}
+
+void testLiveMidiOutput() {
+    resetMockDevice();
+    EngineHarness h;
+    CHECK(h.connectDemo().ok);
+
+    CHECK(h.engine.sendMidiMessage({0x90, 60, 100}));
+    CHECK(h.engine.sendMidiMessage({0x80, 60, 0}));
+    CHECK(h.engine.sendMidiMessage({0xB0, 123, 0}));
+    CHECK(!h.engine.sendMidiMessage({0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7}));
+    CHECK(!h.engine.sendMidiMessage({0x90}));
+    CHECK(!h.engine.sendMidiMessage({0x90, 0x80, 0}));
+
+    std::vector<std::vector<uint8_t>> captured;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
+    while (captured.size() < 3 && std::chrono::steady_clock::now() < deadline) {
+        auto batch = takeMockMidiMessages();
+        for (auto& message : batch) captured.push_back(std::move(message));
+        if (captured.size() < 3) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK_EQ(captured.size(), static_cast<size_t>(3));
+    if (captured.size() >= 3) {
+        CHECK(captured[0] == std::vector<uint8_t>({0x90, 60, 100}));
+        CHECK(captured[1] == std::vector<uint8_t>({0x80, 60, 0}));
+        CHECK(captured[2] == std::vector<uint8_t>({0xB0, 123, 0}));
+    }
+
+    auto transport = makeMockTransport();
+    std::string err;
+    CHECK(transport->open(kDemoPortId, err));
+    CHECK(!transport->sendMidi({}));
+    CHECK(!transport->sendMidi({0xF0, 0xF7}));
+    CHECK(transport->sendMidi({0x90, 64, 127}));
+    auto direct = takeMockMidiMessages();
+    CHECK_EQ(direct.size(), static_cast<size_t>(1));
+    if (!direct.empty()) CHECK(direct[0] == std::vector<uint8_t>({0x90, 64, 127}));
+    transport->close();
+    CHECK(!transport->sendMidi({0x80, 64, 0}));
 }
 
 void testEngineWithVirtualDevice() {
@@ -407,6 +483,18 @@ void testEngineWithVirtualDevice() {
         transport->close();
         CHECK(!transport->isOpen());
     }
+
+    // PipeWire port ids are routed to the PipeWire transport and invalid ids
+    // fail cleanly whether or not PipeWire support was compiled in.
+    {
+        auto transport = makeTransport("pipewire:not-a-valid-id");
+        CHECK(transport != nullptr);
+        std::string err;
+        CHECK(!transport->open("pipewire:not-a-valid-id", err));
+        CHECK(!err.empty());
+        CHECK(!transport->isOpen());
+        CHECK(!makeTransport("pipewire:12:client_0")->isOpen());
+    }
 }
 
 }  // namespace
@@ -416,6 +504,7 @@ int main() {
     testSequenceEditing();
     testFileFormat();
     testProtocolMessages();
+    testLiveMidiOutput();
     testEngineWithVirtualDevice();
 
     std::cout << (gFailures == 0 ? "OK" : "FAILED") << ": " << (gChecks - gFailures) << "/" << gChecks

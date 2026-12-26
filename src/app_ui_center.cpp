@@ -56,63 +56,11 @@ void App::renderCenter(float x, float y, float width, float height) {
         const float w = ImGui::GetContentRegionAvail().x;
         const bool playingThis = playState_ != PlayState::Stopped && playSlot_ == slot;
 
-        // ------------------------------------------------------------------
-        // Sequence header
-        // ------------------------------------------------------------------
-        {
-            PanelScope ps = beginPanel(ImVec2(w, 84.0f));
-            ImDrawList* dl = ps.dl;
-            const ImVec2 p = ps.p;
-            const std::string title = "Sequence " + pad2(slot + 1);
-            drawText(dl, ImVec2(p.x + 18.0f, p.y + 9.0f), color::Text, title, fonts.displayBig);
-            const float titleW = measure(title, fonts.displayBig).x;
-            float tagX = p.x + 18.0f + titleW + 12.0f;
-            if (unsavedToDevice_[static_cast<size_t>(slot)]) {
-                const float pw = drawPill(dl, ImVec2(tagX, p.y + 22.0f), "MODIFIED", color::AccentSoft,
-                                          color::AccentText, fonts.monoSmall, 20.0f);
-                tagX += pw + 6.0f;
-            }
-            if (playingThis) {
-                const std::string label = playState_ == PlayState::Playing ? "PLAYING" : "PAUSED";
-                drawPill(dl, ImVec2(tagX, p.y + 22.0f), label, color::GreenSoft, color::Green, fonts.monoSmall, 20.0f);
-            }
+        const bool headerMinimized = isPanelMinimized("center.header");
+        const bool gridMinimized = isPanelMinimized("center.grid");
+        const bool pitchMinimized = isPanelMinimized("center.pitch");
+        const bool transportMinimized = isPanelMinimized("center.transport");
 
-            auto plural = [](int n, const char* one, const char* many) {
-                return std::to_string(n) + " " + (n == 1 ? one : many);
-            };
-            const std::string meta = plural(seq.length, "step", "steps") + "  ·  " + plural(seq.noteCount(), "note", "notes") +
-                                     "  ·  " + plural(seq.restCount(), "rest", "rests");
-            drawText(dl, ImVec2(p.x + 19.0f, p.y + 51.0f), color::TextDim, meta, fonts.small);
-
-            std::string fileText = "Not saved to a file";
-            if (!currentFile_.empty()) {
-                fileText = "File: " + std::filesystem::path(currentFile_).filename().string();
-            }
-            const float fileMax = std::max(80.0f, w * 0.34f);
-            const float undoRedoW = 36.0f + 4.0f + 36.0f + 12.0f;  // floats stay clear of the buttons
-            drawTextRight(dl, p.x + w - 18.0f - undoRedoW + 4.0f, p.y + 56.0f, color::TextMuted,
-                          fitText(fonts.small, fileText, std::min(fileMax, std::max(60.0f, w * 0.34f - undoRedoW))),
-                          fonts.small);
-
-            const ImVec2 undoPos(p.x + w - 18.0f - 36.0f - 4.0f - 36.0f, p.y + 12.0f);
-            const ImVec2 redoPos(p.x + w - 18.0f - 36.0f, p.y + 12.0f);
-            ImGui::SetCursorScreenPos(undoPos);
-            if (iconButton("center.undo", Icon::Undo, ImVec2(36.0f, 36.0f), "Undo (Ctrl+Z)",
-                           canEdit() && !undoStack_.empty(), false, 16.0f)) {
-                undo();
-            }
-            ImGui::SetCursorScreenPos(redoPos);
-            if (iconButton("center.redo", Icon::Redo, ImVec2(36.0f, 36.0f), "Redo (Ctrl+Shift+Z)",
-                           canEdit() && !redoStack_.empty(), false, 16.0f)) {
-                redo();
-            }
-            endPanel(ps);
-        }
-        gapY(12.0f);
-
-        // ------------------------------------------------------------------
-        // Step grid
-        // ------------------------------------------------------------------
         const bool narrow = w < 580.0f;
         const int cols = narrow ? 8 : 16;
         const int rows = kMaxSteps / cols;
@@ -123,22 +71,120 @@ void App::renderCenter(float x, float y, float width, float height) {
         const float rowGap = narrow ? 6.0f : 7.0f;
         const float tileW = std::floor((w - 2.0f * pad - static_cast<float>(cols - 1) * tileGap) / static_cast<float>(cols));
         const float tileH = narrow ? 30.0f : 52.0f;
-        const float gridH = pad + headerH + gapHeader + static_cast<float>(rows) * tileH +
-                            static_cast<float>(rows - 1) * rowGap + pad;
+        const float gridExpandedH = pad + headerH + gapHeader + static_cast<float>(rows) * tileH +
+                                    static_cast<float>(rows - 1) * rowGap + pad;
+        const float seqHeaderExpandedH = 84.0f;
+        const float seqHeaderH = headerMinimized ? 40.0f : seqHeaderExpandedH;
+        const float gridH = gridMinimized ? 40.0f : gridExpandedH;
+        const float transportH = transportMinimized ? 40.0f : 70.0f;
+        const float pianoAvail =
+            height - seqHeaderH - 12.0f - gridH - 12.0f - transportH - 12.0f;
+        const float pianoH = pitchMinimized ? 40.0f : std::max(124.0f, pianoAvail);
 
-        {
-            PanelScope ps = beginPanel(ImVec2(w, gridH));
+        // ------------------------------------------------------------------
+        // Sequence header
+        // ------------------------------------------------------------------
+        auto drawSequenceHeader = [&](float panelH) {
+            PanelScope ps = beginPanel(ImVec2(w, panelH));
             ImDrawList* dl = ps.dl;
             const ImVec2 p = ps.p;
+            registerPanelSurface("center.header", "center", p.x, p.y, ps.s.x, ps.s.y);
+            const std::string title = sequenceDisplayName(seq, slot);
+            panelDragHandle("center.header", p.x + w - 64.0f, p.y + 8.0f);
+            if (panelMinimizeButton("center.header.min", ImVec2(p.x + w - 36.0f, p.y + 8.0f), headerMinimized)) {
+                togglePanelMinimized("center.header");
+            }
 
-            drawSpaced(dl, ImVec2(p.x + pad, p.y + pad + 7.0f), color::TextDim, "STEP GRID", fonts.smallMed, 1.4f);
+            if (headerMinimized) {
+                drawText(dl, ImVec2(p.x + 18.0f, p.y + 11.0f), color::Text,
+                         fitText(fonts.display, title, std::max(80.0f, w - 96.0f)), fonts.display);
+            } else {
+                const std::string shownTitle =
+                    fitText(fonts.displayBig, title, std::max(90.0f, w - 286.0f));
+                drawText(dl, ImVec2(p.x + 18.0f, p.y + 9.0f), color::Text, shownTitle, fonts.displayBig);
+                const float titleW = measure(shownTitle, fonts.displayBig).x;
+                const float renameX = p.x + 18.0f + titleW + 8.0f;
+                ButtonOptions renameOpts;
+                renameOpts.variant = ButtonVariant::Secondary;
+                renameOpts.icon = Icon::Edit;
+                renameOpts.iconSize = 13.0f;
+                renameOpts.enabled = canEdit();
+                renameOpts.tooltip = "Rename this sequence";
+                ImGui::SetCursorScreenPos(ImVec2(renameX, p.y + 14.0f));
+                if (button("center.rename", std::string(), ImVec2(24.0f, 24.0f), renameOpts)) {
+                    beginRenameSequence(slot);
+                }
 
+                float tagX = renameX + 24.0f + 10.0f;
+                if (unsavedToDevice_[static_cast<size_t>(slot)]) {
+                    const float pw = drawPill(dl, ImVec2(tagX, p.y + 22.0f), "MODIFIED", color::AccentSoft,
+                                              color::AccentText, fonts.monoSmall, 20.0f);
+                    tagX += pw + 6.0f;
+                }
+                if (playingThis) {
+                    std::string label = playState_ == PlayState::Playing ? "PLAYING" : "PAUSED";
+                    if (playbackOutput_ == PlaybackOutput::Synth) label += " · SYNTH";
+                    drawPill(dl, ImVec2(tagX, p.y + 22.0f), label, color::GreenSoft, color::Green, fonts.monoSmall,
+                             20.0f);
+                }
+
+                auto plural = [](int n, const char* one, const char* many) {
+                    return std::to_string(n) + " " + (n == 1 ? one : many);
+                };
+                const std::string meta = plural(seq.length, "step", "steps") + "  ·  " +
+                                         plural(seq.noteCount(), "note", "notes") + "  ·  " +
+                                         plural(seq.restCount(), "rest", "rests");
+                drawText(dl, ImVec2(p.x + 19.0f, p.y + 51.0f), color::TextDim, meta, fonts.small);
+
+                std::string fileText = "Not saved to a file";
+                if (!currentFile_.empty()) {
+                    fileText = "File: " + std::filesystem::path(currentFile_).filename().string();
+                }
+                const float fileMax = std::max(80.0f, w * 0.34f);
+                const float undoRedoW = 36.0f + 4.0f + 36.0f + 12.0f;
+                drawTextRight(dl, p.x + w - 18.0f - 56.0f - undoRedoW + 4.0f, p.y + 56.0f, color::TextMuted,
+                              fitText(fonts.small, fileText, std::min(fileMax, std::max(60.0f, w * 0.34f - undoRedoW))),
+                              fonts.small);
+
+                const float redoRight = p.x + w - 72.0f;
+                const ImVec2 redoPos(redoRight - 36.0f, p.y + 12.0f);
+                const ImVec2 undoPos(redoRight - 36.0f - 4.0f - 36.0f, p.y + 12.0f);
+                ImGui::SetCursorScreenPos(undoPos);
+                if (iconButton("center.undo", Icon::Undo, ImVec2(36.0f, 36.0f), "Undo (Ctrl+Z)",
+                               canEdit() && !undoStack_.empty(), false, 16.0f)) {
+                    undo();
+                }
+                ImGui::SetCursorScreenPos(redoPos);
+                if (iconButton("center.redo", Icon::Redo, ImVec2(36.0f, 36.0f), "Redo (Ctrl+Shift+Z)",
+                               canEdit() && !redoStack_.empty(), false, 16.0f)) {
+                    redo();
+                }
+            }
+            endPanel(ps);
+        };
+
+        // ------------------------------------------------------------------
+        // Step grid
+        // ------------------------------------------------------------------
+        auto drawStepGrid = [&](float panelH) {
+            PanelScope ps = beginPanel(ImVec2(w, panelH));
+            ImDrawList* dl = ps.dl;
+            const ImVec2 p = ps.p;
+            registerPanelSurface("center.grid", "center", p.x, p.y, ps.s.x, ps.s.y);
+            panelDragHandle("center.grid", p.x + w - 64.0f, p.y + 10.0f);
+            if (panelMinimizeButton("center.grid.min", ImVec2(p.x + w - 36.0f, p.y + 10.0f), gridMinimized)) {
+                togglePanelMinimized("center.grid");
+            }
+            drawSpaced(dl, ImVec2(p.x + pad, p.y + (gridMinimized ? 12.0f : pad + 7.0f)), color::TextDim, "STEP GRID",
+                       fonts.smallMed, 1.4f);
+
+            if (!gridMinimized) {
             // Length segmented control on the right.
             const char* lengthLabels[4] = {"8", "16", "32", "64"};
             const int lengthValues[4] = {8, 16, 32, 64};
             const float segW = 148.0f;
             const float segH = 26.0f;
-            const ImVec2 segPos(p.x + w - pad - segW, p.y + pad);
+            const ImVec2 segPos(p.x + w - pad - segW - 58.0f, p.y + pad);
             int lengthSelected = -1;
             for (int i = 0; i < 4; ++i) {
                 if (seq.length == lengthValues[i]) lengthSelected = i;
@@ -279,27 +325,30 @@ void App::renderCenter(float x, float y, float width, float height) {
                 }
                 ImGui::PopID();
             }
+            }
             endPanel(ps);
-        }
-        gapY(12.0f);
-
-        // ------------------------------------------------------------------
-        // Transport
-        // ------------------------------------------------------------------
-        const float transportH = 70.0f;
-        const float pianoH = std::max(124.0f, height - 84.0f - 12.0f - gridH - 12.0f - transportH - 12.0f);
+        };
 
         // ------------------------------------------------------------------
         // Piano roll / pitch lane
         // ------------------------------------------------------------------
-        {
-            PanelScope ps = beginPanel(ImVec2(w, pianoH));
+        auto drawPitchLane = [&](float panelH) {
+            PanelScope ps = beginPanel(ImVec2(w, panelH));
             ImDrawList* dl = ps.dl;
             const ImVec2 p = ps.p;
+            registerPanelSurface("center.pitch", "center", p.x, p.y, ps.s.x, ps.s.y);
+            panelDragHandle("center.pitch", p.x + w - 64.0f, p.y + 8.0f);
+            if (panelMinimizeButton("center.pitch.min", ImVec2(p.x + w - 36.0f, p.y + 8.0f), pitchMinimized)) {
+                togglePanelMinimized("center.pitch");
+            }
+            drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + (pitchMinimized ? 12.0f : 13.0f)), color::TextDim, "PITCH LANE",
+                       fonts.smallMed, 1.4f);
 
-            drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 13.0f), color::TextDim, "PITCH LANE", fonts.smallMed, 1.4f);
+            if (pitchMinimized) {
+                endPanel(ps);
+            } else {
             const float hintX = p.x + 14.0f + 90.0f;
-            const float hintMax = w - 28.0f - 90.0f - 76.0f;
+            const float hintMax = w - 28.0f - 90.0f - 76.0f - 30.0f;
             if (hintMax > 120.0f) {
                 drawText(dl, ImVec2(hintX, p.y + 12.0f), color::TextMuted,
                          fitText(fonts.small, "Click or drag across steps to draw notes", hintMax), fonts.small);
@@ -309,13 +358,13 @@ void App::renderCenter(float x, float y, float width, float height) {
             int high = 72;
             computePitchRange(seq, low, high);
             std::string rangeText = noteName(low) + " - " + noteName(high);
-            drawTextRight(dl, p.x + w - 14.0f, p.y + 13.0f, color::TextMuted, rangeText, fonts.monoSmall);
+            drawTextRight(dl, p.x + w - 70.0f, p.y + 13.0f, color::TextMuted, rangeText, fonts.monoSmall);
 
             const float labelW = 30.0f;
             const float laneX0 = p.x + 14.0f + labelW;
             const float laneX1 = p.x + w - 14.0f;
             const float laneY0 = p.y + 40.0f;
-            const float laneY1 = p.y + pianoH - 14.0f;
+            const float laneY1 = p.y + panelH - 14.0f;
             const float laneW = std::max(40.0f, laneX1 - laneX0);
             const float laneH = std::max(24.0f, laneY1 - laneY0);
             const int pitchCount = high - low + 1;
@@ -451,17 +500,31 @@ void App::renderCenter(float x, float y, float width, float height) {
             }
             ImGui::PopID();
             endPanel(ps);
-        }
-        gapY(12.0f);
+            }
+        };
 
         // ------------------------------------------------------------------
         // Transport bar
         // ------------------------------------------------------------------
-        {
-            PanelScope ps = beginPanel(ImVec2(w, transportH));
+        auto drawTransport = [&](float panelH) {
+            PanelScope ps = beginPanel(ImVec2(w, panelH));
             ImDrawList* dl = ps.dl;
             const ImVec2 p = ps.p;
-            const float cy = p.y + transportH * 0.5f;
+            registerPanelSurface("center.transport", "center", p.x, p.y, ps.s.x, ps.s.y);
+            panelDragHandle("center.transport", p.x + w - 64.0f, p.y + (transportMinimized ? 8.0f : 23.0f));
+            if (panelMinimizeButton("center.transport.min",
+                                    ImVec2(p.x + w - 36.0f, p.y + (transportMinimized ? 8.0f : 23.0f)),
+                                    transportMinimized)) {
+                togglePanelMinimized("center.transport");
+            }
+            if (transportMinimized) {
+                drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 12.0f), color::TextDim, "TRANSPORT", fonts.smallMed, 1.4f);
+                drawTextRight(dl, p.x + w - 70.0f, p.y + 13.0f, color::TextMuted,
+                              playState_ == PlayState::Playing ? "PLAYING" : (playState_ == PlayState::Paused ? "PAUSED" : "SPACE TO PLAY"),
+                              fonts.monoSmall);
+                endPanel(ps);
+            } else {
+            const float cy = p.y + panelH * 0.5f;
 
             const bool playing = playState_ == PlayState::Playing;
             const bool paused = playState_ == PlayState::Paused;
@@ -472,7 +535,8 @@ void App::renderCenter(float x, float y, float width, float height) {
             playOpts.icon = playing ? Icon::Pause : Icon::Play;
             playOpts.iconSize = 17.0f;
             playOpts.enabled = canPlay();
-            playOpts.tooltip = "Play / pause preview (Space)";
+            playOpts.tooltip = playbackOutput_ == PlaybackOutput::Synth ? "Play / pause on the MicroBrute synth via USB/MIDI (Space)"
+                                                                        : "Play / pause preview (Space)";
             if (button("tr.play", std::string(), ImVec2(46.0f, 46.0f), playOpts)) togglePlayPause();
 
             ImGui::SetCursorScreenPos(ImVec2(p.x + 12.0f + 46.0f + 6.0f, p.y + 18.0f));
@@ -521,14 +585,17 @@ void App::renderCenter(float x, float y, float width, float height) {
 
             dl->AddLine(ImVec2(p.x + 294.0f, p.y + 15.0f), ImVec2(p.x + 294.0f, p.y + 55.0f), color::BorderSoft, 1.0f);
 
-            // Right side: audition + audio indicator. On narrow windows the
-            // audio indicator collapses to a single status dot so the playhead
-            // readout keeps its room.
-            const bool compactTransport = w < 700.0f;
+            // Right side: audition + synth output + audio indicator. On narrow
+            // windows the audio indicator collapses to a single status dot so
+            // the playhead readout keeps its room.
+            const bool compactTransport = w < 760.0f;
+            const float transportRight = p.x + w - 70.0f;
             const float audW = compactTransport ? 96.0f : 104.0f;
-            const float audX = p.x + w - 12.0f - audW;
+            const float audX = transportRight - audW;
+            const float synthW = compactTransport ? 78.0f : 94.0f;
+            const float synthX = audX - 8.0f - synthW;
             const float audioW = compactTransport ? 20.0f : 86.0f;
-            const float audioX = audX - 8.0f - audioW;
+            const float audioX = synthX - 8.0f - audioW;
 
             const float playX = p.x + 304.0f;
             const float playW = std::max(40.0f, audioX - 8.0f - playX);
@@ -601,18 +668,55 @@ void App::renderCenter(float x, float y, float width, float height) {
                 }
             }
 
-            const bool auditionAvailable = seq.isNoteAt(selectedStep_) && preview_.available();
+            const bool synthMode = playbackOutput_ == PlaybackOutput::Synth;
+            {
+                ButtonOptions synth;
+                synth.variant = ButtonVariant::Secondary;
+                synth.icon = Icon::Usb;
+                synth.iconSize = 15.0f;
+                synth.font = fonts.smallMed;
+                synth.enabled = synthOutputReady();
+                synth.selected = synthMode;
+                synth.tooltip = synthMode
+                                    ? "Playing directly on the MicroBrute synth via USB/MIDI (not stored on the device). Click to switch back to preview audio."
+                                    : (isDemoConnected() ? "Virtual demo device has no synth audio. Connect a MicroBrute to play directly over USB/MIDI."
+                                                         : (connected_ ? "Play the current sequence directly on the MicroBrute synth via USB/MIDI without writing it to the device."
+                                                                       : "Connect a MicroBrute to play this sequence on its synth via USB/MIDI."));
+                ImGui::SetCursorScreenPos(ImVec2(synthX, p.y + 17.0f));
+                if (button("tr.synth", "Synth", ImVec2(synthW, 36.0f), synth)) {
+                    setPlaybackOutput(synthMode ? PlaybackOutput::Preview : PlaybackOutput::Synth);
+                }
+            }
+
+            const bool auditionAvailable = canAuditionSelected();
             {
                 ButtonOptions aud;
                 aud.variant = ButtonVariant::Secondary;
                 aud.icon = Icon::Speaker;
                 aud.iconSize = 15.0f;
                 aud.enabled = auditionAvailable;
-                aud.tooltip = "Play the selected note (Enter)";
+                aud.tooltip = synthMode ? "Play the selected note on the MicroBrute synth (Enter)"
+                                        : "Play the selected note (Enter)";
                 ImGui::SetCursorScreenPos(ImVec2(audX, p.y + 17.0f));
                 if (button("tr.audition", "Audition", ImVec2(audW, 36.0f), aud)) auditionSelectedNote();
             }
             endPanel(ps);
+            }
+        };
+
+        float cursorY = y;
+        for (const std::string& id : centerPanels_) {
+            float panelH = 40.0f;
+            if (id == "center.header") panelH = seqHeaderH;
+            else if (id == "center.grid") panelH = gridH;
+            else if (id == "center.pitch") panelH = pianoH;
+            else if (id == "center.transport") panelH = transportH;
+            ImGui::SetCursorScreenPos(ImVec2(x, cursorY));
+            if (id == "center.header") drawSequenceHeader(panelH);
+            else if (id == "center.grid") drawStepGrid(panelH);
+            else if (id == "center.pitch") drawPitchLane(panelH);
+            else if (id == "center.transport") drawTransport(panelH);
+            cursorY += panelH + 12.0f;
         }
     }
     ImGui::EndChild();

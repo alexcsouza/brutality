@@ -79,6 +79,8 @@ public:
 
     // Queues a command for the worker and returns its operation id.
     uint64_t enqueue(Command command);
+    // Queues a short channel MIDI message (e.g. note on/off) for immediate sending.
+    bool sendMidiMessage(std::vector<uint8_t> message);
     // Pops one completed operation, if any.
     bool pollResult(OpResult& result);
     // Requests cancellation of the currently running operation.
@@ -115,6 +117,7 @@ private:
     mutable std::mutex queueMutex_;
     std::condition_variable queueCv_;
     std::deque<QueuedCommand> queue_;
+    std::deque<std::vector<uint8_t>> midiQueue_;
     bool stopping_ = false;
     uint64_t nextId_ = 1;
 

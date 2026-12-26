@@ -20,27 +20,47 @@ void App::renderInspector(float x, float y, float width, float height) {
     ImGui::BeginChild("inspector_pane", ImVec2(width, height), false,
                       ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
     {
-        const int slot = selectedSlot_;
-        Sequence& seq = project_[static_cast<size_t>(slot)];
         const float w = ImGui::GetContentRegionAvail().x;
-        const bool stepValid = selectedStep_ >= 0 && selectedStep_ < seq.length;
-        const bool isNote = stepValid && seq.isNoteAt(selectedStep_);
-        const bool isRest = stepValid && seq.isRestAt(selectedStep_);
-        const uint8_t value = stepValid ? seq.at(selectedStep_) : kRest;
+        bool first = true;
+        for (const std::string& id : rightPanels_) {
+            if (!first) gapY(12.0f);
+            first = false;
+            renderSideContainer(id, w, "right");
+        }
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+}
 
-        // ------------------------------------------------------------------
-        // Step inspector
-        // ------------------------------------------------------------------
+void App::renderInspectorContainer(const std::string& id, float width, const char* column) {
+    using namespace ui;
+    using namespace uid;
+    const int slot = selectedSlot_;
+    Sequence& seq = project_[static_cast<size_t>(slot)];
+    const float w = width;
+    const bool stepValid = selectedStep_ >= 0 && selectedStep_ < seq.length;
+    const bool isNote = stepValid && seq.isNoteAt(selectedStep_);
+    const bool isRest = stepValid && seq.isRestAt(selectedStep_);
+    const uint8_t value = stepValid ? seq.at(selectedStep_) : kRest;
+
+    if (id == "inspector.step") {
         {
-            const float panelH = 248.0f;
+            const bool minimized = isPanelMinimized("inspector.step");
+            const float panelH = minimized ? 40.0f : 248.0f;
             PanelScope ps = beginPanel(ImVec2(w, panelH));
             ImDrawList* dl = ps.dl;
             const ImVec2 p = ps.p;
+            registerPanelSurface(id, column, p.x, p.y, ps.s.x, ps.s.y);
 
             drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 14.0f), color::TextDim, "INSPECTOR", fonts.smallMed, 1.4f);
             std::string rightText = seq.empty() ? "NO STEPS" : "STEP " + pad2(selectedStep_ + 1) + " OF " + pad2(seq.length);
-            drawTextRight(dl, p.x + w - 14.0f, p.y + 15.0f, color::TextMuted, rightText, fonts.monoSmall);
+            drawTextRight(dl, p.x + w - 70.0f, p.y + 15.0f, color::TextMuted, rightText, fonts.monoSmall);
+            panelDragHandle(id, p.x + w - 64.0f, p.y + 8.0f);
+            if (panelMinimizeButton("inspector.step.min", ImVec2(p.x + w - 36.0f, p.y + 8.0f), minimized)) {
+                togglePanelMinimized("inspector.step");
+            }
 
+            if (!minimized) {
             // Big value card.
             const ImVec2 boxPos(p.x + 14.0f, p.y + 38.0f);
             const ImVec2 boxSize(w - 28.0f, 72.0f);
@@ -119,28 +139,33 @@ void App::renderInspector(float x, float y, float width, float height) {
                 opts.variant = ButtonVariant::Secondary;
                 opts.icon = Icon::Speaker;
                 opts.iconSize = 15.0f;
-                opts.enabled = isNote && preview_.available();
-                opts.tooltip = "Hear the selected note (Enter)";
+                opts.enabled = canAuditionSelected();
+                opts.tooltip = playbackOutput_ == PlaybackOutput::Synth ? "Play the selected note on the MicroBrute synth (Enter)"
+                                                                        : "Hear the selected note (Enter)";
                 ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 200.0f));
                 if (button("insp.audition", "Audition note", ImVec2(w - 28.0f, 32.0f), opts)) auditionSelectedNote();
             }
+            }
             endPanel(ps);
         }
-        gapY(12.0f);
-
-        // ------------------------------------------------------------------
-        // Sequence tools
-        // ------------------------------------------------------------------
+    } else if (id == "inspector.tools") {
         {
-            const float panelH = 252.0f;
+            const bool minimized = isPanelMinimized("inspector.tools");
+            const float panelH = minimized ? 40.0f : 252.0f;
             PanelScope ps = beginPanel(ImVec2(w, panelH));
             ImDrawList* dl = ps.dl;
             const ImVec2 p = ps.p;
+            registerPanelSurface(id, column, p.x, p.y, ps.s.x, ps.s.y);
 
             drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 14.0f), color::TextDim, "SEQUENCE TOOLS", fonts.smallMed, 1.4f);
             const std::string rightText = std::to_string(seq.length) + (seq.length == 1 ? " STEP" : " STEPS");
-            drawTextRight(dl, p.x + w - 14.0f, p.y + 15.0f, color::TextMuted, rightText, fonts.monoSmall);
+            drawTextRight(dl, p.x + w - 70.0f, p.y + 15.0f, color::TextMuted, rightText, fonts.monoSmall);
+            panelDragHandle(id, p.x + w - 64.0f, p.y + 8.0f);
+            if (panelMinimizeButton("inspector.tools.min", ImVec2(p.x + w - 36.0f, p.y + 8.0f), minimized)) {
+                togglePanelMinimized("inspector.tools");
+            }
 
+            if (!minimized) {
             drawSpaced(dl, ImVec2(p.x + 15.0f, p.y + 38.0f), color::TextMuted, "LENGTH", fonts.smallMed, 1.1f);
             {
                 const char* labels[4] = {"8", "16", "32", "64"};
@@ -209,14 +234,12 @@ void App::renderInspector(float x, float y, float width, float height) {
                 ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 200.0f));
                 if (button("tools.clear", "Clear sequence", ImVec2(w - 28.0f, 32.0f), clr)) clearSequence();
             }
+            }
             endPanel(ps);
         }
-        gapY(12.0f);
-
-        // ------------------------------------------------------------------
-        // Clock settings
-        // ------------------------------------------------------------------
+    } else if (id == "inspector.clock") {
         {
+            const bool minimized = isPanelMinimized("inspector.clock");
             const ImU32 noteCol = color::TextMuted;
             const std::string noteText =
                 connected_
@@ -225,19 +248,25 @@ void App::renderInspector(float x, float y, float width, float height) {
                     : "Preview defaults. Connect a MicroBrute to read and change its clock settings.";
             const float noteMaxW = w - 28.0f - 12.0f;
             const float noteH = wrappedHeight(noteMaxW, 2.0f, noteText, fonts.small);
-            const float panelH = 214.0f + noteH + 14.0f;
+            const float panelH = minimized ? 40.0f : 214.0f + noteH + 14.0f;
 
             PanelScope ps = beginPanel(ImVec2(w, panelH));
             ImDrawList* dl = ps.dl;
             const ImVec2 p = ps.p;
+            registerPanelSurface(id, column, p.x, p.y, ps.s.x, ps.s.y);
 
             drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 14.0f), color::TextDim, "CLOCK SETTINGS", fonts.smallMed, 1.4f);
+            panelDragHandle(id, p.x + w - 64.0f, p.y + 8.0f);
+            if (panelMinimizeButton("inspector.clock.min", ImVec2(p.x + w - 36.0f, p.y + 8.0f), minimized)) {
+                togglePanelMinimized("inspector.clock");
+            }
+            if (!minimized) {
             {
                 const bool live = connected_;
                 const std::string tag = live ? "DEVICE" : "PREVIEW";
                 const ImU32 col = live ? color::Green : color::TextMuted;
                 const float tw = tinyWidth(tag, fonts.monoSmall, 10.0f);
-                const float rx = p.x + w - 14.0f;
+                const float rx = p.x + w - 70.0f;
                 drawTiny(dl, ImVec2(rx - tw, p.y + 16.0f), col, tag, fonts.monoSmall, 10.0f);
                 dl->AddCircleFilled(ImVec2(rx - tw - 8.0f, p.y + 21.5f), 3.0f, col, 12);
             }
@@ -289,11 +318,10 @@ void App::renderInspector(float x, float y, float width, float height) {
                 dl->AddCircleFilled(ImVec2(notePos.x + 5.0f, notePos.y + 8.0f), 3.0f, withAlpha(noteCol, 0.9f), 12);
                 drawWrapped(dl, ImVec2(notePos.x + 14.0f, notePos.y), noteMaxW, 2.0f, noteCol, noteText, fonts.small);
             }
+            }
             endPanel(ps);
         }
     }
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
 }
 
 }  // namespace mb

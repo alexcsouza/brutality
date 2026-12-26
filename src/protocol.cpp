@@ -17,7 +17,9 @@ void appendArturiaHeader(std::vector<uint8_t>& msg, uint8_t counter) {
 }
 
 bool hasArturiaHeader(const std::vector<uint8_t>& wire, uint8_t counter) {
-    return wire.size() >= 13 && wire.front() == 0xF0 && wire.back() == 0xF7 && wire[1] == kManufacturer[0] &&
+    // Parameter replies are only 11 bytes including F0/F7, so this helper must
+    // not require the full 45-byte sequence-message length.
+    return wire.size() >= 11 && wire.front() == 0xF0 && wire.back() == 0xF7 && wire[1] == kManufacturer[0] &&
            wire[2] == kManufacturer[1] && wire[3] == kManufacturer[2] && wire[4] == 0x05 && wire[5] == 0x01 &&
            wire[6] == (counter & 0x7F);
 }
@@ -76,7 +78,7 @@ std::vector<uint8_t> setSequenceMessage(uint8_t slot, uint8_t offset, const uint
 
 bool parseSequenceMessage(const std::vector<uint8_t>& wire, uint8_t expectedCounter, uint8_t expectedSlot,
                           uint8_t expectedOffset, std::array<uint8_t, 32>& data, uint8_t& reportedCount) {
-    if (!hasArturiaHeader(wire, expectedCounter)) return false;
+    if (wire.size() < 13 || !hasArturiaHeader(wire, expectedCounter)) return false;
     if (wire[7] != kTypeSetSequence || wire[8] != kSubtypeSequence) return false;
     if (wire[9] != (expectedSlot & 0x07) || wire[10] != expectedOffset) return false;
 
@@ -111,7 +113,7 @@ std::vector<uint8_t> setParameterMessage(uint8_t param, uint8_t value, uint8_t c
 
 bool parseParameterReply(const std::vector<uint8_t>& wire, uint8_t expectedCounter, uint8_t expectedParam,
                          uint8_t& value) {
-    if (!hasArturiaHeader(wire, expectedCounter)) return false;
+    if (wire.size() < 11 || !hasArturiaHeader(wire, expectedCounter)) return false;
     if (wire[7] != kTypeParameter || wire[8] != expectedParam) return false;
     value = wire[9];
     return true;

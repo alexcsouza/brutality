@@ -2,16 +2,16 @@
 
 ## Purpose
 
-Define MIDI port discovery, the ALSA sequencer SysEx transport, transport selection, and
-the built-in virtual MicroBrute used for demo mode and tests.
+Define MIDI port discovery, the ALSA sequencer and optional PipeWire SysEx transports,
+transport selection, and the built-in virtual MicroBrute used for demo mode and tests.
 
 ## Requirements
 
 ### Requirement: Transport abstraction
-The system SHALL define a full-duplex `MidiTransport` interface whose messages include
+The system SHALL define a full-duplex `MidiTransport` interface whose SysEx messages include
 leading `F0` and trailing `F7` bytes, with operations to open a port by ID, close, check
-open state, send SysEx, receive SysEx with a timeout, and report a human-readable
-description.
+open state, send SysEx, send a short channel MIDI message (status plus 1–2 data bytes, no
+SysEx framing), receive SysEx with a timeout, and report a human-readable description.
 
 #### Scenario: Demo transport reports open state
 - **WHEN** a mock transport is opened with a `demo:` port ID and later closed
@@ -39,8 +39,10 @@ rather than crashing.
 The system SHALL open the ALSA sequencer client `default` in duplex non-blocking mode,
 create a port named `BruteSeq` of type `Sequencer`, and subscribe both to and from the
 target port. It SHALL reject malformed port IDs and report subscription/open failures as
-open errors. Sending SHALL reject payloads smaller than 2 bytes or larger than 4096 bytes,
-deliver events directly with the source and destination set, and retry briefly (up to
+open errors. SysEx sending SHALL reject payloads smaller than 2 bytes or larger than 4096
+bytes; short channel MIDI sending SHALL map note on/off, poly/channel pressure, control
+change, program change, and pitch bend messages to direct ALSA sequencer events on a
+source/destination pair. Sending SHALL deliver events directly and retry briefly (up to
 250 ms) when the kernel reports `EAGAIN`. Receiving SHALL return only queued SysEx
 events, ignore other event types, and honor finite or infinite timeouts.
 
@@ -52,10 +54,37 @@ events, ignore other event types, and honor finite or infinite timeouts.
 - **WHEN** the sequencer receives clock or active-sensing events alongside SysEx
 - **THEN** only SysEx frames are returned by receive calls
 
+### Requirement: PipeWire port discovery
+When built with libpipewire-0.3, the system SHALL discover PipeWire MIDI nodes/ports from
+the registry, group playback and capture ports per node/port group, assign IDs
+`pipewire:<node>:<group>`, mark MicroBrute ports when the lowercased client/port/node name
+contains `microbrute` or `arturia`, and sort MicroBrute ports first. Failure to connect to
+PipeWire SHALL yield an empty list rather than crashing. Without PipeWire support the
+system SHALL return an empty list and expose a transport whose open fails with an
+explanatory error.
+
+#### Scenario: PipeWire unavailability is graceful
+- **WHEN** no PipeWire daemon is reachable
+- **THEN** PipeWire discovery returns no ports and the app remains usable
+
+### Requirement: PipeWire transport framing
+When built with PipeWire, the system SHALL create a duplex MIDI filter node with input and
+output ports, link it to the selected target node's capture and playback ports, send and
+receive full-fat `F0`/`F7` SysEx frames plus short channel MIDI messages (converting to/from
+UMP on PipeWire 1.4+, with SysEx as UMP data messages and channel voice messages as UMP
+MIDI 1.0 channel voice packets, and using the legacy raw MIDI control format on older
+versions), and honor finite or infinite receive timeouts. Invalid PipeWire port IDs SHALL
+fail cleanly.
+
+#### Scenario: Invalid PipeWire port ID fails to open
+- **WHEN** a PipeWire transport is opened with `pipewire:not-a-valid-id`
+- **THEN** open fails and leaves the transport closed
+
 ### Requirement: Transport selection and demo port
 The system SHALL define the demo port ID `demo:virtual` and choose the mock transport for
-any port ID beginning with `demo:`, otherwise the ALSA transport. The mock transport
-SHALL reject non-demo port IDs and accept any `demo:`-prefixed ID.
+any port ID beginning with `demo:`, the PipeWire transport for any port ID beginning with
+`pipewire:`, otherwise the ALSA transport. The mock transport SHALL reject non-demo port
+IDs and accept any `demo:`-prefixed ID.
 
 #### Scenario: Demo prefix selects virtual device
 - **WHEN** a transport is created for `demo:virtual`
@@ -64,6 +93,10 @@ SHALL reject non-demo port IDs and accept any `demo:`-prefixed ID.
 #### Scenario: Mock rejects non-demo open
 - **WHEN** the mock transport open is called with `invalid:port`
 - **THEN** open fails with an explanatory error
+
+#### Scenario: PipeWire prefix selects PipeWire transport
+- **WHEN** a transport is created for a `pipewire:` port ID
+- **THEN** the PipeWire transport is returned
 
 ### Requirement: Virtual MicroBrute state and identity
 The system SHALL provide an in-process virtual MicroBrute with firmware `1.0.3.2`, the
@@ -103,7 +136,8 @@ The virtual device SHALL answer parameter get requests using the same shifted-pa
 encoding as the real device and SHALL apply parameter set values only when valid:
 step length in {4, 8, 16, 32}, gate length in 1–3, and sync in 0–2. Invalid values and
 unknown parameters SHALL be ignored. Malformed or foreign SysEx SHALL be ignored without
-failing the transport.
+failing the transport, and valid short channel MIDI messages sent to the virtual device
+SHALL be accepted and recorded for diagnostics/tests.
 
 #### Scenario: Valid setting is stored
 - **WHEN** parameter `0x38` is set to 32 and then requested
@@ -117,7 +151,8 @@ failing the transport.
 The system SHALL produce a label of `Virtual MicroBrute  (Demo)` for the demo port. For
 ALSA ports the label SHALL contain the port name (or client name when the port name is
 empty), include the client name when not already present, and end with
-`(<client>:<port>)`.
+`(<client>:<port>)`. For PipeWire ports the label SHALL contain the port and client names
+and end with `(PipeWire)`.
 
 #### Scenario: ALSA label includes client and address
 - **WHEN** a port has client name `MicroBrute`, port name `MicroBrute MIDI 1`, client 28, port 0

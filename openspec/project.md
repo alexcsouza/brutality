@@ -13,8 +13,8 @@ used without hardware.
 - **Language:** C++17
 - **Build system:** CMake 3.16+ with Ninja or Make
 - **UI:** SDL2 + Dear ImGui 1.91.9b (vendored under `third_party/imgui/`)
-- **MIDI / audio:** ALSA sequencer (`libasound2`) for hardware SysEx, SDL audio for the
-  optional preview synth
+- **MIDI / audio:** ALSA sequencer (`libasound2`) and optional native PipeWire MIDI
+  (`libpipewire-0.3`) for hardware SysEx, SDL audio for the optional preview synth
 - **Platform:** Linux
 - **Tests:** Headless C++ core test suite (`tests/test_core.cpp`, 141 checks) run through
   CTest
@@ -23,8 +23,8 @@ used without hardware.
 ## Project Conventions
 
 - Core logic lives in the `bruteseq_core` static library (`sequence`, `protocol`,
-  `alsa_midi`, `mock_midi`, `midi_engine`, `audio_preview`) and must remain usable without
-  a GUI.
+  `alsa_midi`, `pipewire_midi`, `mock_midi`, `midi_engine`, `audio_preview`) and must
+  remain usable without a GUI.
 - The application target (`bruteseq`) contains SDL/ImGui bootstrap and UI code
   (`main.cpp`, `app.cpp`, `app_ui*.cpp`, `ui_kit.cpp`, `paths.cpp`).
 - All MIDI I/O is executed on the `MidiEngine` worker thread; the UI only enqueues
@@ -71,6 +71,7 @@ used without hardware.
 
 - SDL2 (`sdl2` via pkg-config)
 - ALSA (`alsa` via pkg-config)
+- PipeWire (`libpipewire-0.3` via pkg-config, optional)
 - Vendored Dear ImGui (MIT, `third_party/imgui/LICENSE.txt`)
 - Bundled fonts in `assets/fonts/`: Barlow Semi Condensed, IBM Plex Sans, JetBrains Mono
   (SIL Open Font License, license files alongside)

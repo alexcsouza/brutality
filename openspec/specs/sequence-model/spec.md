@@ -9,10 +9,12 @@ settings, including pitch naming, editing helpers, statistics, and pattern trans
 
 ### Requirement: Project and sequence representation
 The system SHALL represent a project as exactly eight sequences, where each sequence
-contains up to 64 steps and a length from 0 to 64. Each step SHALL hold either a MIDI
-note in the range 1–126 or a rest marker (`0x7F`), and a newly constructed sequence SHALL
-be empty with length 0 and all steps initialized to rest. Accessing a step outside the
-0–63 range SHALL return the rest marker.
+contains up to 64 steps, a length from 0 to 64, and an optional editor-only name. Each
+step SHALL hold either a MIDI note in the range 1–126 or a rest marker (`0x7F`), and a
+newly constructed sequence SHALL be empty with length 0, an empty name, and all steps
+initialized to rest. Accessing a step outside the 0–63 range SHALL return the rest marker.
+Default display labels SHALL be `Sequence 01` through `Sequence 08` when no custom name is
+set, and custom non-empty names SHALL replace the default label.
 
 #### Scenario: New sequence is empty
 - **WHEN** a `Sequence` is default-constructed
@@ -113,7 +115,7 @@ unchanged.
 
 ### Requirement: Sequence equality
 The system SHALL compare sequences by length and by every step within the active length.
-Steps beyond the length SHALL not affect equality.
+Steps beyond the length and the editor-only name SHALL not affect equality.
 
 #### Scenario: Sequences with different lengths differ
 - **WHEN** two sequences hold identical leading notes but different lengths

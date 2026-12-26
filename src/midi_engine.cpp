@@ -92,6 +92,23 @@ uint64_t MidiEngine::enqueue(Command command) {
     return id;
 }
 
+bool MidiEngine::sendMidiMessage(std::vector<uint8_t> message) {
+    if (message.size() < 2 || message.size() > 3) return false;
+    if (message[0] < 0x80 || message[0] >= 0xF0) return false;
+    for (size_t i = 1; i < message.size(); ++i) {
+        if (message[i] >= 0x80) return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        if (stopping_) return false;
+        // Keep the realtime queue bounded if a consumer never drains it.
+        if (midiQueue_.size() >= 128) midiQueue_.pop_front();
+        midiQueue_.push_back(std::move(message));
+    }
+    queueCv_.notify_one();
+    return true;
+}
+
 bool MidiEngine::pollResult(OpResult& result) {
     std::lock_guard<std::mutex> lock(resultMutex_);
     if (results_.empty()) return false;
@@ -120,6 +137,7 @@ void MidiEngine::shutdown() {
     queueCv_.notify_all();
     if (worker_.joinable()) worker_.join();
     if (transport_) {
+        if (connected_ && transport_->isOpen()) transport_->sendMidi({0xB0, 123, 0});
         transport_->close();
         transport_.reset();
     }
@@ -128,12 +146,27 @@ void MidiEngine::shutdown() {
 void MidiEngine::workerLoop() {
     for (;;) {
         QueuedCommand queued;
+        std::vector<uint8_t> midiMessage;
+        bool hasCommand = false;
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
-            queueCv_.wait(lock, [&] { return stopping_ || !queue_.empty(); });
-            if (stopping_ && queue_.empty()) break;
-            queued = std::move(queue_.front());
-            queue_.pop_front();
+            queueCv_.wait(lock, [&] { return stopping_ || !queue_.empty() || !midiQueue_.empty(); });
+            if (stopping_ && queue_.empty() && midiQueue_.empty()) break;
+            // Drain live performance messages first so note-offs are never stuck
+            // behind a queued SysEx operation.
+            if (!midiQueue_.empty()) {
+                midiMessage = std::move(midiQueue_.front());
+                midiQueue_.pop_front();
+            } else {
+                queued = std::move(queue_.front());
+                queue_.pop_front();
+                hasCommand = true;
+            }
+        }
+
+        if (!hasCommand) {
+            if (connected_ && transport_ && transport_->isOpen()) transport_->sendMidi(midiMessage);
+            continue;
         }
 
         cancelRequested_.store(false, std::memory_order_relaxed);
@@ -162,7 +195,10 @@ void MidiEngine::execute(const QueuedCommand& queued, OpResult& result) {
             break;
         case OpKind::Disconnect:
             appendLog(result, LogLevel::Info, "Disconnecting from the device");
-            if (transport_) transport_->close();
+            if (transport_) {
+                if (connected_ && transport_->isOpen()) transport_->sendMidi({0xB0, 123, 0});
+                transport_->close();
+            }
             transport_.reset();
             connected_ = false;
             firmware_.clear();
@@ -186,6 +222,7 @@ void MidiEngine::execute(const QueuedCommand& queued, OpResult& result) {
 
 void MidiEngine::opConnect(const Command& command, OpResult& result) {
     if (transport_) {
+        if (connected_ && transport_->isOpen()) transport_->sendMidi({0xB0, 123, 0});
         transport_->close();
         transport_.reset();
     }

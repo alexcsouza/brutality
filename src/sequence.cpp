@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <climits>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -57,6 +58,16 @@ std::string noteName(int midi) {
     if (midi < 0 || midi > 127) return "--";
     int octave = midi / 12 - 1;
     return std::string(pitchClassName(midi)) + std::to_string(octave);
+}
+
+std::string defaultSequenceName(int slot) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "Sequence %02d", slot + 1);
+    return buf;
+}
+
+std::string sequenceDisplayName(const Sequence& seq, int slot) {
+    return seq.name.empty() ? defaultSequenceName(slot) : seq.name;
 }
 
 Sequence::Sequence() {
@@ -189,6 +200,19 @@ std::string serializeProject(const Project& project) {
     out.reserve(4096);
     for (int slot = 0; slot < kNumSequences; ++slot) {
         const Sequence& seq = project[static_cast<size_t>(slot)];
+        if (!seq.name.empty()) {
+            std::string clean = seq.name;
+            clean.erase(std::remove_if(clean.begin(), clean.end(),
+                                       [](unsigned char c) { return c == '\r' || c == '\n'; }),
+                        clean.end());
+            if (!clean.empty()) {
+                out += "# name ";
+                out += std::to_string(slot + 1);
+                out += ": ";
+                out += clean;
+                out += "\r\n";
+            }
+        }
         out += std::to_string(slot + 1);
         out += ':';
         for (int step = 0; step < seq.length; ++step) {
@@ -239,6 +263,41 @@ ParseResult parseProject(const std::string& text) {
             if (rawLine.empty() && pos == input.size()) break;
         }
         std::string line = trim(rawLine);
+
+        // Optional metadata comments: "# name 1: Bassline". Other comment lines
+        // are ignored so projects stay forward-compatible.
+        if (!line.empty() && line[0] == '#') {
+            const size_t colon = line.find(':');
+            if (colon != std::string::npos) {
+                std::istringstream header(line.substr(1, colon - 1));
+                std::string keyword;
+                std::string number;
+                if (header >> keyword >> number) {
+                    std::string lower = keyword;
+                    std::transform(lower.begin(), lower.end(), lower.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    bool digits = !number.empty();
+                    for (char c : number) {
+                        if (!std::isdigit(static_cast<unsigned char>(c))) digits = false;
+                    }
+                    if (lower == "name" && digits) {
+                        int index = 0;
+                        try {
+                            index = std::stoi(number);
+                        } catch (...) {
+                            index = 0;
+                        }
+                        if (index >= 1 && index <= kNumSequences) {
+                            std::string name = trim(line.substr(colon + 1));
+                            if (!name.empty()) result.project[static_cast<size_t>(index - 1)].name = name;
+                        }
+                    }
+                }
+            }
+            if (newline == std::string::npos) break;
+            pos = newline + 1;
+            continue;
+        }
 
         if (!line.empty()) {
             size_t colon = line.find(':');

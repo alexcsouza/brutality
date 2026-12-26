@@ -6,10 +6,13 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <system_error>
 
 #include "paths.h"
 #include "protocol.h"
+#include "ui_kit.h"
 
 namespace mb {
 
@@ -50,6 +53,8 @@ bool endsWithNoCase(const std::string& text, const std::string& suffix) {
 }  // namespace
 
 App::App(Options options) {
+    backend_ = options.backend;
+    loadLayoutConfig();
     refreshPorts();
     preview_.init();
     lastNote_.fill(0);
@@ -109,6 +114,7 @@ App::App(Options options) {
 }
 
 App::~App() {
+    stopPlayback();
     engine_.shutdown();
     preview_.shutdown();
 }
@@ -141,7 +147,7 @@ void App::refreshPorts() {
         previousId = ports_[static_cast<size_t>(selectedPort_)].id;
     }
 
-    ports_ = listAlsaMidiPorts();
+    ports_ = backend_ == MidiBackend::Pipewire ? listPipewireMidiPorts() : listAlsaMidiPorts();
     MidiPortInfo demo;
     demo.id = kDemoPortId;
     demo.clientName = "BruteSeq";
@@ -234,13 +240,13 @@ void App::connectSelected(bool autoRead) {
 
 void App::disconnectDevice() {
     if (isBusy() || !connected_) return;
+    stopPlayback();
     disconnecting_ = true;
     Command cmd;
     cmd.kind = OpKind::Disconnect;
     submit(std::move(cmd));
     statusIsError_ = false;
     statusMessage_ = "Disconnecting...";
-    stopPlayback();
 }
 
 void App::cancelOperation() {
@@ -287,6 +293,7 @@ void App::requestWriteSlots(std::vector<int> slots) {
         toast("Nothing to send.", LogLevel::Info);
         return;
     }
+    stopPlayback();
     Command cmd;
     cmd.kind = OpKind::WriteSequences;
     cmd.slots = std::move(slots);
@@ -357,6 +364,7 @@ void App::requestSetting(uint8_t param, uint8_t value) {
     }
     if (current == value) return;
 
+    stopPlayback();
     settingUndoValue_ = settings_;
     settingUndoParam_ = param;
     hasSettingUndo_ = true;
@@ -419,6 +427,7 @@ void App::handleResult(OpResult& result) {
             connectedPortLabel_.clear();
             firmware_.clear();
             settingsKnown_ = false;
+            playbackOutput_ = PlaybackOutput::Preview;
             statusIsError_ = false;
             statusMessage_ = "Disconnected";
             toast("Disconnected from the MicroBrute.", LogLevel::Info, 2400);
@@ -427,7 +436,16 @@ void App::handleResult(OpResult& result) {
         case OpKind::ReadAll: {
             if (result.ok) {
                 stopPlayback();
+                const Project previous = project_;
                 project_ = result.project;
+                // Names are editor labels, not stored on the device; keep them
+                // when refreshing sequence data from the MicroBrute.
+                for (int i = 0; i < kNumSequences; ++i) {
+                    if (!previous[static_cast<size_t>(i)].name.empty()) {
+                        project_[static_cast<size_t>(i)].name = previous[static_cast<size_t>(i)].name;
+                    }
+                }
+                renamingSlot_ = -1;
                 unsavedToDevice_.fill(false);
                 undoStack_.clear();
                 redoStack_.clear();
@@ -757,6 +775,7 @@ bool App::performLoadFile(const std::string& path) {
     }
     stopPlayback();
     project_ = parsed.project;
+    renamingSlot_ = -1;
     undoStack_.clear();
     redoStack_.clear();
     unsavedToDevice_.fill(false);
@@ -1022,12 +1041,360 @@ void App::clearSequence() {
     toast("Sequence cleared. Press Ctrl+Z to undo.", LogLevel::Info, 2600);
 }
 
+void App::beginRenameSequence(int slot) {
+    if (slot < 0 || slot >= kNumSequences) return;
+    if (renamingSlot_ >= 0 && renamingSlot_ != slot) commitRenameSequence();
+    minimizedPanels_["sidebar.sequences"] = false;
+    renamingSlot_ = slot;
+    const std::string current = sequenceDisplayName(project_[static_cast<size_t>(slot)], slot);
+    std::snprintf(renameBuffer_, sizeof(renameBuffer_), "%s", current.c_str());
+    renameFocusRequested_ = true;
+}
+
+void App::commitRenameSequence() {
+    if (renamingSlot_ < 0 || renamingSlot_ >= kNumSequences) {
+        renamingSlot_ = -1;
+        return;
+    }
+    const int slot = renamingSlot_;
+    renamingSlot_ = -1;
+    std::string value = trimmed(renameBuffer_);
+    if (value.size() > 48) value.resize(48);
+    if (value == defaultSequenceName(slot)) value.clear();
+    Sequence& seq = project_[static_cast<size_t>(slot)];
+    if (value == seq.name) return;
+    pushUndo();
+    seq.name = value;
+    docDirty_ = true;
+    statusIsError_ = false;
+    statusMessage_ = "Renamed sequence to " + sequenceDisplayName(seq, slot);
+}
+
+void App::cancelRenameSequence() {
+    renamingSlot_ = -1;
+    renameFocusRequested_ = false;
+}
+
+bool App::isPanelMinimized(const char* id) const {
+    auto it = minimizedPanels_.find(id != nullptr ? id : "");
+    return it != minimizedPanels_.end() && it->second;
+}
+
+void App::togglePanelMinimized(const char* id) {
+    if (id == nullptr) return;
+    minimizedPanels_[id] = !isPanelMinimized(id);
+    layoutConfigDirty_ = true;
+}
+
+void App::registerPanelSurface(const std::string& id, const char* column, float x, float y, float width,
+                               float height) {
+    PanelDropTarget target;
+    target.column = column != nullptr ? column : "";
+    target.x = x;
+    target.y = y;
+    target.w = width;
+    target.h = height;
+    panelDropRects_[id] = target;
+}
+
+void App::panelDragHandle(const std::string& id, float x, float y) {
+    using namespace ui;
+    ImGui::SetCursorScreenPos(ImVec2(x, y));
+    ImGui::PushID(id.c_str());
+    ImGui::InvisibleButton("##panel_drag", ImVec2(24.0f, 24.0f));
+    const bool hovered = ImGui::IsItemHovered();
+    const bool active = ImGui::IsItemActive();
+    if (hovered || active) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (active && ImGui::IsMouseDragging(0, 4.0f)) dragPanelId_ = id;
+    if (hovered && dragPanelId_.empty()) {
+        ImGui::SetTooltip("Drag to dock this container%s",
+                          id.rfind("center.", 0) == 0 ? " vertically" : " vertically or between the left and right columns");
+    }
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool dragging = dragPanelId_ == id;
+    const ImU32 dotCol = dragging ? color::Accent : (hovered ? color::TextSoft : color::TextMuted);
+    for (int row = -1; row <= 1; ++row) {
+        for (int col = 0; col < 2; ++col) {
+            dl->AddCircleFilled(ImVec2(x + 9.0f + static_cast<float>(col) * 6.0f,
+                                       y + 12.0f + static_cast<float>(row) * 5.0f),
+                                1.3f, dotCol, 8);
+        }
+    }
+    ImGui::PopID();
+}
+
+void App::dockPanel(const std::string& sourceId, const std::string& targetId, bool insertAfter) {
+    if (sourceId == targetId) return;
+    auto locate = [&](const std::string& id, std::vector<std::string>*& vec, size_t& index) -> bool {
+        for (std::vector<std::string>* candidate : {&leftPanels_, &rightPanels_, &centerPanels_}) {
+            auto it = std::find(candidate->begin(), candidate->end(), id);
+            if (it != candidate->end()) {
+                vec = candidate;
+                index = static_cast<size_t>(it - candidate->begin());
+                return true;
+            }
+        }
+        return false;
+    };
+    std::vector<std::string>* sourceVec = nullptr;
+    std::vector<std::string>* targetVec = nullptr;
+    size_t sourceIndex = 0;
+    size_t targetIndex = 0;
+    if (!locate(sourceId, sourceVec, sourceIndex) || !locate(targetId, targetVec, targetIndex)) return;
+
+    if (sourceVec == targetVec) {
+        const std::vector<std::string> before = *sourceVec;
+        const size_t targetAfterErase = targetIndex - (sourceIndex < targetIndex ? 1 : 0);
+        const size_t insertIndex = targetAfterErase + (insertAfter ? 1 : 0);
+        sourceVec->erase(sourceVec->begin() + static_cast<long>(sourceIndex));
+        sourceVec->insert(sourceVec->begin() + static_cast<long>(insertIndex), sourceId);
+        if (*sourceVec != before) layoutConfigDirty_ = true;
+        return;
+    }
+
+    // Keep both side columns populated.
+    if (sourceVec != &centerPanels_ && targetVec != &centerPanels_ && sourceVec->size() <= 1) return;
+    sourceVec->erase(sourceVec->begin() + static_cast<long>(sourceIndex));
+    const size_t targetAfterErase = targetIndex;
+    const size_t insertIndex = targetAfterErase + (insertAfter ? 1 : 0);
+    targetVec->insert(targetVec->begin() + static_cast<long>(insertIndex), sourceId);
+    layoutConfigDirty_ = true;
+}
+
+void App::processPanelDragAndDrop() {
+    using namespace ui;
+    if (dragPanelId_.empty()) return;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const auto sourceIt = panelDropRects_.find(dragPanelId_);
+    if (sourceIt == panelDropRects_.end()) {
+        if (!ImGui::IsMouseDown(0)) dragPanelId_.clear();
+        return;
+    }
+    const bool sourceIsCenter = sourceIt->second.column == "center";
+    const std::string sourceColumn = sourceIt->second.column;
+    int sourceColumnCount = 0;
+    for (const auto& [id, rect] : panelDropRects_) {
+        (void)id;
+        if (rect.column == sourceColumn) ++sourceColumnCount;
+    }
+
+    std::string targetId;
+    bool insertAfter = false;
+    for (const auto& [id, rect] : panelDropRects_) {
+        if (id == dragPanelId_) continue;
+        const bool targetIsCenter = rect.column == "center";
+        if (sourceIsCenter != targetIsCenter) continue;
+        if (!sourceIsCenter && rect.column != sourceColumn && sourceColumnCount <= 1) continue;
+        if (mouse.x >= rect.x && mouse.x <= rect.x + rect.w && mouse.y >= rect.y && mouse.y <= rect.y + rect.h) {
+            targetId = id;
+            insertAfter = mouse.y >= rect.y + rect.h * 0.5f;
+            break;
+        }
+    }
+
+    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    if (!targetId.empty()) {
+        const PanelDropTarget& target = panelDropRects_[targetId];
+        const float lineY = insertAfter ? target.y + target.h + 4.0f : target.y - 4.0f;
+        fg->AddRectFilled(ImVec2(target.x + 6.0f, lineY - 2.0f), ImVec2(target.x + target.w - 6.0f, lineY + 2.0f),
+                          withAlpha(color::Accent, 0.32f), 2.0f);
+        fg->AddRectFilled(ImVec2(target.x + 10.0f, lineY - 1.0f), ImVec2(target.x + target.w - 10.0f, lineY + 1.0f),
+                          color::Accent, 1.0f);
+        fg->AddCircleFilled(ImVec2(target.x + 10.0f, lineY), 3.0f, color::Accent, 12);
+        fg->AddCircleFilled(ImVec2(target.x + target.w - 10.0f, lineY), 3.0f, color::Accent, 12);
+        fg->AddRect(ImVec2(target.x - 1.0f, target.y - 1.0f), ImVec2(target.x + target.w + 1.0f, target.y + target.h + 1.0f),
+                    withAlpha(color::Accent, 0.55f), 15.0f, 0, 1.5f);
+    }
+
+    static const std::pair<const char*, const char*> kTitles[] = {
+        {"sidebar.sequences", "SEQUENCES"}, {"sidebar.project", "PROJECT FILE"},
+        {"sidebar.shortcuts", "SHORTCUTS"}, {"inspector.step", "INSPECTOR"},
+        {"inspector.tools", "SEQUENCE TOOLS"}, {"inspector.clock", "CLOCK SETTINGS"},
+        {"center.header", "SEQUENCE HEADER"}, {"center.grid", "STEP GRID"},
+        {"center.pitch", "PITCH LANE"}, {"center.transport", "TRANSPORT"},
+    };
+    std::string title = dragPanelId_;
+    for (const auto& entry : kTitles) {
+        if (dragPanelId_ == entry.first) {
+            title = entry.second;
+            break;
+        }
+    }
+    const std::string label = std::string("Dock ") + title + (targetId.empty() ? "" : (insertAfter ? " below" : " above"));
+    const ImVec2 labelSize = ui::measure(label, ui::fonts.smallMed);
+    const ImVec2 pillPos(mouse.x + 14.0f, mouse.y + 14.0f);
+    fg->AddRectFilled(pillPos, ImVec2(pillPos.x + labelSize.x + 20.0f, pillPos.y + 26.0f),
+                      ui::color::PanelRaised, 8.0f);
+    fg->AddRect(pillPos, ImVec2(pillPos.x + labelSize.x + 20.0f, pillPos.y + 26.0f), ui::color::AccentBorder, 8.0f, 0,
+                1.0f);
+    ui::drawText(fg, ImVec2(pillPos.x + 10.0f, pillPos.y + 6.0f), ui::color::Text, label, ui::fonts.smallMed);
+
+    if (!ImGui::IsMouseDown(0)) {
+        if (!targetId.empty()) dockPanel(dragPanelId_, targetId, insertAfter);
+        dragPanelId_.clear();
+    }
+}
+
+std::string App::layoutConfigPath() const {
+    return homeDirectory() + "/.bruteseq-layout";
+}
+
+void App::loadLayoutConfig() {
+    std::ifstream in(layoutConfigPath());
+    if (!in) return;
+
+    const std::vector<std::string> sideDefaultsLeft = leftPanels_;
+    const std::vector<std::string> sideDefaultsRight = rightPanels_;
+    const std::vector<std::string> centerDefaults = centerPanels_;
+    const std::vector<std::string> allSide = {"sidebar.sequences", "sidebar.project", "sidebar.shortcuts",
+                                              "inspector.step", "inspector.tools", "inspector.clock"};
+    const std::vector<std::string> allCenter = {"center.header", "center.grid", "center.pitch", "center.transport"};
+    const std::vector<std::string> allIds = {"sidebar.sequences", "sidebar.project", "sidebar.shortcuts",
+                                             "inspector.step", "inspector.tools", "inspector.clock",
+                                             "center.header", "center.grid", "center.pitch", "center.transport"};
+    (void)sideDefaultsLeft;
+    (void)sideDefaultsRight;
+
+    auto parseList = [](const std::string& text) {
+        std::vector<std::string> out;
+        std::istringstream stream(text);
+        std::string item;
+        while (std::getline(stream, item, ',')) {
+            // Trim whitespace.
+            size_t a = 0;
+            while (a < item.size() && std::isspace(static_cast<unsigned char>(item[a]))) ++a;
+            size_t b = item.size();
+            while (b > a && std::isspace(static_cast<unsigned char>(item[b - 1]))) --b;
+            const std::string trimmed = item.substr(a, b - a);
+            if (!trimmed.empty()) out.push_back(trimmed);
+        }
+        return out;
+    };
+    auto validOrder = [](const std::vector<std::string>& list, const std::vector<std::string>& universe) {
+        if (list.empty() || list.size() != universe.size()) return false;
+        std::vector<std::string> sorted = list;
+        std::sort(sorted.begin(), sorted.end());
+        std::vector<std::string> expected = universe;
+        std::sort(expected.begin(), expected.end());
+        return sorted == expected && std::adjacent_find(sorted.begin(), sorted.end()) == sorted.end();
+    };
+
+    std::vector<std::string> loadedLeft = sideDefaultsLeft;
+    std::vector<std::string> loadedRight = sideDefaultsRight;
+    std::vector<std::string> loadedCenter = centerDefaults;
+    std::string minimizedText;
+    float loadedLeftWidth = leftPaneWidth_;
+    float loadedRightWidth = rightPaneWidth_;
+
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = line.substr(0, eq);
+        const std::string value = line.substr(eq + 1);
+        if (key == "left" || key == "right") {
+            const std::vector<std::string> list = parseList(value);
+            bool validSide = !list.empty();
+            for (const auto& id : list) {
+                if (std::find(allSide.begin(), allSide.end(), id) == allSide.end()) {
+                    validSide = false;
+                    break;
+                }
+            }
+            if (validSide) {
+                if (key == "left") loadedLeft = list;
+                else loadedRight = list;
+            }
+        } else if (key == "center") {
+            const std::vector<std::string> list = parseList(value);
+            if (validOrder(list, allCenter)) loadedCenter = list;
+        } else if (key == "minimized") {
+            minimizedText = value;
+        } else if (key == "left_width") {
+            try {
+                const float v = std::stof(value);
+                if (v >= 0.0f) loadedLeftWidth = v;
+            } catch (...) {
+            }
+        } else if (key == "right_width") {
+            try {
+                const float v = std::stof(value);
+                if (v >= 0.0f) loadedRightWidth = v;
+            } catch (...) {
+            }
+        }
+    }
+
+    std::vector<std::string> combined = loadedLeft;
+    combined.insert(combined.end(), loadedRight.begin(), loadedRight.end());
+    if (validOrder(combined, allSide) && !loadedLeft.empty() && !loadedRight.empty()) {
+        // Both columns must be valid, non-empty partitions of the six side containers.
+        bool partitionOk = true;
+        for (const auto& id : loadedLeft) {
+            if (std::find(loadedRight.begin(), loadedRight.end(), id) != loadedRight.end()) partitionOk = false;
+        }
+        if (partitionOk) {
+            leftPanels_ = loadedLeft;
+            rightPanels_ = loadedRight;
+        }
+    }
+    centerPanels_ = loadedCenter;
+    leftPaneWidth_ = loadedLeftWidth;
+    rightPaneWidth_ = loadedRightWidth;
+
+    minimizedPanels_.clear();
+    for (const std::string& id : parseList(minimizedText)) {
+        if (std::find(allIds.begin(), allIds.end(), id) != allIds.end()) minimizedPanels_[id] = true;
+    }
+}
+
+void App::saveLayoutConfig() {
+    std::ofstream out(layoutConfigPath(), std::ios::binary | std::ios::trunc);
+    if (!out) return;
+    auto joinList = [](const std::vector<std::string>& list) {
+        std::string out;
+        for (size_t i = 0; i < list.size(); ++i) {
+            if (i > 0) out += ',';
+            out += list[i];
+        }
+        return out;
+    };
+    out << "# BruteSeq workspace layout\n";
+    out << "left=" << joinList(leftPanels_) << "\n";
+    out << "right=" << joinList(rightPanels_) << "\n";
+    out << "center=" << joinList(centerPanels_) << "\n";
+    std::vector<std::string> minimized;
+    for (const auto& [id, state] : minimizedPanels_) {
+        if (state) minimized.push_back(id);
+    }
+    out << "minimized=" << joinList(minimized) << "\n";
+    out << "left_width=" << leftPaneWidth_ << "\n";
+    out << "right_width=" << rightPaneWidth_ << "\n";
+    out.flush();
+}
+
 // ---------------------------------------------------------------------------
-// Preview playback
+// Playback (preview audio or live MIDI to the connected synth)
 // ---------------------------------------------------------------------------
 
+bool App::synthOutputReady() const {
+    return connected_ && !isDemoConnected() && canEdit();
+}
+
 bool App::canPlay() const {
-    return project_[static_cast<size_t>(selectedSlot_)].length > 0;
+    const Sequence& seq = project_[static_cast<size_t>(selectedSlot_)];
+    if (seq.length <= 0) return false;
+    if (playbackOutput_ == PlaybackOutput::Synth) return synthOutputReady();
+    return true;
+}
+
+bool App::canAuditionSelected() const {
+    const Sequence& seq = project_[static_cast<size_t>(selectedSlot_)];
+    if (selectedStep_ < 0 || selectedStep_ >= seq.length || !seq.isNoteAt(selectedStep_)) return false;
+    return playbackOutput_ == PlaybackOutput::Synth ? synthOutputReady() : preview_.available();
 }
 
 int App::currentStepLength() const {
@@ -1043,14 +1410,59 @@ double App::stepDurationMs() const {
     return (60000.0 / static_cast<double>(std::clamp(bpm_, 40, 220))) / std::max(0.25, stepsPerBeat);
 }
 
+void App::setPlaybackOutput(PlaybackOutput output) {
+    if (output == playbackOutput_) return;
+    if (output == PlaybackOutput::Synth && !synthOutputReady()) {
+        if (isDemoConnected()) {
+            toast("The virtual demo device has no synth audio. Connect a MicroBrute to play directly via USB/MIDI.",
+                  LogLevel::Info, 3600);
+        } else if (connected_) {
+            toast("Please wait for the current MIDI operation to finish.", LogLevel::Info, 2400);
+        } else {
+            toast("Connect a MicroBrute to play sequences on its synth via USB/MIDI.", LogLevel::Info, 3200);
+        }
+        return;
+    }
+    if (playState_ != PlayState::Stopped) stopPlayback();
+    playbackOutput_ = output;
+    statusIsError_ = false;
+    statusMessage_ = output == PlaybackOutput::Synth ? "Playback output: MicroBrute synth via USB/MIDI"
+                                                     : "Playback output: built-in preview audio";
+}
+
+void App::startSynthNote(uint8_t note, double durationMs) {
+    if (note < kMinNote || note > kMaxNote) return;
+    releaseSynthNote();
+    engine_.sendMidiMessage({0x90, note, 100});
+    synthNoteActive_ = true;
+    synthActiveNote_ = note;
+    const uint64_t holdMs = static_cast<uint64_t>(std::max(1.0, durationMs) + 0.5);
+    synthNoteOffAtMs_ = nowMs() + holdMs;
+}
+
+void App::releaseSynthNote() {
+    if (!synthNoteActive_) return;
+    const uint8_t note = synthActiveNote_;
+    synthNoteActive_ = false;
+    if (connected_) engine_.sendMidiMessage({0x80, note, 0});
+}
+
+void App::serviceSynthNote() {
+    if (synthNoteActive_ && nowMs() >= synthNoteOffAtMs_) releaseSynthNote();
+}
+
 void App::triggerPlaybackStep() {
     if (playSlot_ < 0 || playSlot_ >= kNumSequences) return;
     const Sequence& seq = project_[static_cast<size_t>(playSlot_)];
     if (playStep_ < 0 || playStep_ >= seq.length) return;
     if (!seq.isNoteAt(playStep_)) return;
     const double gateFactor = settings_.gateLength == 1 ? 0.35 : (settings_.gateLength == 3 ? 0.9 : 0.6);
-    const float gateMs = static_cast<float>(std::clamp(stepDurationMs() * gateFactor, 35.0, 1400.0));
-    preview_.noteOn(seq.at(playStep_), gateMs);
+    const double gateMs = std::clamp(stepDurationMs() * gateFactor, 35.0, 1400.0);
+    if (playbackOutput_ == PlaybackOutput::Synth) {
+        startSynthNote(seq.at(playStep_), gateMs);
+    } else {
+        preview_.noteOn(seq.at(playStep_), static_cast<float>(gateMs));
+    }
 }
 
 void App::togglePlayPause() {
@@ -1062,27 +1474,45 @@ void App::togglePlayPause() {
         resumePlayback();
         return;
     }
-    if (!canPlay()) {
+    const Sequence& seq = project_[static_cast<size_t>(selectedSlot_)];
+    if (seq.empty()) {
         toast("Add a step to this sequence before playing.", LogLevel::Info, 2400);
         return;
     }
+    if (playbackOutput_ == PlaybackOutput::Synth) {
+        if (!connected_) {
+            toast("Connect a MicroBrute to play sequences on its synth via USB/MIDI.", LogLevel::Error, 3200);
+            return;
+        }
+        if (isDemoConnected()) {
+            toast("The virtual demo device has no synth audio. Connect a MicroBrute to play directly via USB/MIDI.",
+                  LogLevel::Error, 3600);
+            return;
+        }
+        if (!canEdit()) {
+            toast("Please wait for the current MIDI operation to finish.", LogLevel::Info, 2400);
+            return;
+        }
+    }
     playSlot_ = selectedSlot_;
-    const int length = project_[static_cast<size_t>(playSlot_)].length;
+    const int length = seq.length;
     playStep_ = selectedStep_ >= 0 && selectedStep_ < length ? selectedStep_ : 0;
     playState_ = PlayState::Playing;
     playPhase_ = 0.0;
     playLastTickMs_ = nowMs();
     statusIsError_ = false;
-    statusMessage_ = "Playing preview";
+    statusMessage_ = playbackOutput_ == PlaybackOutput::Synth ? "Playing on the MicroBrute synth (USB/MIDI)"
+                                                             : "Playing preview";
     triggerPlaybackStep();
 }
 
 void App::pausePlayback() {
     if (playState_ != PlayState::Playing) return;
     playState_ = PlayState::Paused;
+    releaseSynthNote();
     preview_.silence();
     statusIsError_ = false;
-    statusMessage_ = "Preview paused";
+    statusMessage_ = playbackOutput_ == PlaybackOutput::Synth ? "Synth playback paused" : "Preview paused";
 }
 
 void App::resumePlayback() {
@@ -1091,11 +1521,13 @@ void App::resumePlayback() {
     playPhase_ = 0.0;
     playLastTickMs_ = nowMs();
     statusIsError_ = false;
-    statusMessage_ = "Playing preview";
+    statusMessage_ = playbackOutput_ == PlaybackOutput::Synth ? "Playing on the MicroBrute synth (USB/MIDI)"
+                                                             : "Playing preview";
     triggerPlaybackStep();
 }
 
 void App::stopPlayback() {
+    releaseSynthNote();
     if (playState_ == PlayState::Stopped) return;
     playState_ = PlayState::Stopped;
     playSlot_ = -1;
@@ -1110,6 +1542,24 @@ void App::auditionSelectedNote() {
         toast("Select a note to audition. Rests are silent.", LogLevel::Info, 2400);
         return;
     }
+    if (playbackOutput_ == PlaybackOutput::Synth) {
+        if (!connected_) {
+            toast("Connect a MicroBrute to play notes on its synth via USB/MIDI.", LogLevel::Error, 3200);
+            return;
+        }
+        if (isDemoConnected()) {
+            toast("The virtual demo device has no synth audio. Connect a MicroBrute to play directly via USB/MIDI.",
+                  LogLevel::Error, 3600);
+            return;
+        }
+        if (!canEdit()) {
+            toast("Please wait for the current MIDI operation to finish.", LogLevel::Info, 2400);
+            return;
+        }
+        const double durationMs = std::clamp(stepDurationMs() * 1.3, 130.0, 520.0);
+        startSynthNote(seq.at(selectedStep_), durationMs);
+        return;
+    }
     if (!preview_.available()) {
         toast("Audio preview is unavailable: " + preview_.error(), LogLevel::Info, 3600);
         return;
@@ -1122,6 +1572,12 @@ void App::updatePlayback() {
     if (playState_ != PlayState::Playing) return;
     if (playSlot_ != selectedSlot_ || playSlot_ < 0 || playSlot_ >= kNumSequences) {
         stopPlayback();
+        return;
+    }
+    if (playbackOutput_ == PlaybackOutput::Synth && !synthOutputReady()) {
+        stopPlayback();
+        statusIsError_ = false;
+        statusMessage_ = "Synth playback stopped";
         return;
     }
     const Sequence& seq = project_[static_cast<size_t>(playSlot_)];
@@ -1147,12 +1603,13 @@ void App::updatePlayback() {
             if (loop_) {
                 playStep_ = 0;
             } else {
+                releaseSynthNote();
                 playState_ = PlayState::Stopped;
                 playSlot_ = -1;
                 playStep_ = 0;
                 playPhase_ = 0.0;
                 preview_.silence();
-                statusMessage_ = "Preview finished";
+                statusMessage_ = playbackOutput_ == PlaybackOutput::Synth ? "Synth playback finished" : "Preview finished";
                 return;
             }
         }

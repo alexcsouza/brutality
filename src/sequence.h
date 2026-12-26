@@ -21,9 +21,11 @@ const char* pitchClassName(int midi);
 std::string noteName(int midi);  // e.g. 60 -> "C4"
 
 // One MicroBrute sequence: up to 64 steps, each a note (1..126) or a rest (127).
+// The optional name is a BruteSeq editor label (the device itself has no names).
 struct Sequence {
     std::array<uint8_t, kMaxSteps> steps{};
     int length = 0;
+    std::string name;
 
     Sequence();
 
@@ -56,6 +58,10 @@ struct Sequence {
 };
 
 using Project = std::array<Sequence, kNumSequences>;
+
+// Human-readable sequence labels: "Sequence 01".."Sequence 08" unless renamed.
+std::string defaultSequenceName(int slot);
+std::string sequenceDisplayName(const Sequence& seq, int slot);
 
 // Global clock settings stored on the MicroBrute (read/written with SysEx too).
 struct DeviceSettings {

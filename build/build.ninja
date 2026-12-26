@@ -143,6 +143,13 @@ build CMakeFiles/bruteseq_core.dir/src/alsa_midi.cpp.o: CXX_COMPILER__bruteseq_c
   OBJECT_DIR = CMakeFiles/bruteseq_core.dir
   OBJECT_FILE_DIR = CMakeFiles/bruteseq_core.dir/src
 
+build CMakeFiles/bruteseq_core.dir/src/pipewire_midi.cpp.o: CXX_COMPILER__bruteseq_core_unscanned_Release /home/user/projects/arturia-project/src/pipewire_midi.cpp || cmake_object_order_depends_target_bruteseq_core
+  DEP_FILE = CMakeFiles/bruteseq_core.dir/src/pipewire_midi.cpp.o.d
+  FLAGS = -O3 -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -D_REENTRANT
+  INCLUDES = -I/home/user/projects/arturia-project/src -isystem /usr/include/SDL2
+  OBJECT_DIR = CMakeFiles/bruteseq_core.dir
+  OBJECT_FILE_DIR = CMakeFiles/bruteseq_core.dir/src
+
 build CMakeFiles/bruteseq_core.dir/src/mock_midi.cpp.o: CXX_COMPILER__bruteseq_core_unscanned_Release /home/user/projects/arturia-project/src/mock_midi.cpp || cmake_object_order_depends_target_bruteseq_core
   DEP_FILE = CMakeFiles/bruteseq_core.dir/src/mock_midi.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -D_REENTRANT
@@ -172,7 +179,7 @@ build CMakeFiles/bruteseq_core.dir/src/audio_preview.cpp.o: CXX_COMPILER__brutes
 #############################################
 # Link the static library libbruteseq_core.a
 
-build libbruteseq_core.a: CXX_STATIC_LIBRARY_LINKER__bruteseq_core_Release CMakeFiles/bruteseq_core.dir/src/sequence.cpp.o CMakeFiles/bruteseq_core.dir/src/protocol.cpp.o CMakeFiles/bruteseq_core.dir/src/alsa_midi.cpp.o CMakeFiles/bruteseq_core.dir/src/mock_midi.cpp.o CMakeFiles/bruteseq_core.dir/src/midi_engine.cpp.o CMakeFiles/bruteseq_core.dir/src/audio_preview.cpp.o
+build libbruteseq_core.a: CXX_STATIC_LIBRARY_LINKER__bruteseq_core_Release CMakeFiles/bruteseq_core.dir/src/sequence.cpp.o CMakeFiles/bruteseq_core.dir/src/protocol.cpp.o CMakeFiles/bruteseq_core.dir/src/alsa_midi.cpp.o CMakeFiles/bruteseq_core.dir/src/pipewire_midi.cpp.o CMakeFiles/bruteseq_core.dir/src/mock_midi.cpp.o CMakeFiles/bruteseq_core.dir/src/midi_engine.cpp.o CMakeFiles/bruteseq_core.dir/src/audio_preview.cpp.o
   LANGUAGE_COMPILE_FLAGS = -O3 -DNDEBUG
   OBJECT_DIR = CMakeFiles/bruteseq_core.dir
   POST_BUILD = :

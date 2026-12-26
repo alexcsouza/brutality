@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -32,6 +33,9 @@ void printUsage(const char* argv0) {
         "  --open <path>       Open a .mbseq file at startup\n"
         "  --demo              Use the built-in virtual MicroBrute (no hardware needed)\n"
         "  --no-auto-connect   Do not connect to a MIDI port automatically at startup\n"
+        "  --pipewire          Use the PipeWire MIDI backend instead of ALSA\n"
+        "  --alsa              Use the ALSA sequencer MIDI backend (default)\n"
+        "  --backend <name>    Select the MIDI backend: alsa or pipewire\n"
         "  -h, --help          Show this help and exit\n"
         "  -v, --version       Show the version and exit\n"
         "\n"
@@ -169,6 +173,30 @@ int main(int argc, char** argv) {
     SDL_SetMainReady();
 
     mb::App::Options options;
+    const char* backendEnv = std::getenv("BRUTESEQ_MIDI_BACKEND");
+    if (backendEnv != nullptr && backendEnv[0] != '\0') {
+        const std::string envBackend = backendEnv;
+        if (envBackend == "pipewire" || envBackend == "pw") {
+            options.backend = mb::App::MidiBackend::Pipewire;
+            options.backendSpecified = true;
+        } else if (envBackend == "alsa") {
+            options.backend = mb::App::MidiBackend::Alsa;
+            options.backendSpecified = true;
+        }
+    }
+    auto selectBackend = [&](const std::string& value) -> bool {
+        if (value == "pipewire" || value == "pw") {
+            options.backend = mb::App::MidiBackend::Pipewire;
+            options.backendSpecified = true;
+            return true;
+        }
+        if (value == "alsa") {
+            options.backend = mb::App::MidiBackend::Alsa;
+            options.backendSpecified = true;
+            return true;
+        }
+        return false;
+    };
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "-h" || arg == "--help") {
@@ -185,6 +213,38 @@ int main(int argc, char** argv) {
         }
         if (arg == "--no-auto-connect") {
             options.noAutoConnect = true;
+            continue;
+        }
+        if (arg == "--pipewire") {
+            options.backend = mb::App::MidiBackend::Pipewire;
+            options.backendSpecified = true;
+            continue;
+        }
+        if (arg == "--alsa") {
+            options.backend = mb::App::MidiBackend::Alsa;
+            options.backendSpecified = true;
+            continue;
+        }
+        if (arg == "--backend") {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "bruteseq: --backend requires a name (alsa or pipewire)\n");
+                return 2;
+            }
+            const std::string value = argv[++i];
+            if (!selectBackend(value)) {
+                std::fprintf(stderr, "bruteseq: unknown MIDI backend '%s' (expected alsa or pipewire)\n",
+                             value.c_str());
+                return 2;
+            }
+            continue;
+        }
+        if (arg.rfind("--backend=", 0) == 0) {
+            const std::string value = arg.substr(10);
+            if (!selectBackend(value)) {
+                std::fprintf(stderr, "bruteseq: unknown MIDI backend '%s' (expected alsa or pipewire)\n",
+                             value.c_str());
+                return 2;
+            }
             continue;
         }
         if (arg == "--open") {

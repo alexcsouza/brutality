@@ -45,7 +45,7 @@ public:
         snd_seq_set_client_name(seq_, "BruteSeq");
 
         const unsigned int caps = SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_READ |
-                                  SND_SEQ_PORT_CAP_SUBS_WRITE;
+                                  SND_SEQ_PORT_CAP_SUBS_WRITE | SND_SEQ_PORT_CAP_DUPLEX;
         const unsigned int type = SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION;
         ourPort_ = snd_seq_create_simple_port(seq_, "Sequencer", caps, type);
         if (ourPort_ < 0) {
@@ -107,30 +107,62 @@ public:
         snd_seq_ev_clear(&ev);
         snd_seq_ev_set_source(&ev, ourPort_);
         snd_seq_ev_set_dest(&ev, dstClient_, dstPort_);
-        // Deliver immediately instead of enqueueing on a scheduled queue. Without
-        // this the event keeps queue 0, which usually does not exist, and the
-        // kernel rejects every SysEx write.
-        snd_seq_ev_set_direct(&ev);
         // The ALSA API copies the payload into the event's variable-length storage.
         snd_seq_ev_set_sysex(&ev, static_cast<unsigned int>(wire.size()),
                              const_cast<uint8_t*>(wire.data()));
+        return outputDirect(&ev);
+    }
 
-        // The sequencer is opened non-blocking, so retry briefly when the kernel
-        // output buffer is temporarily full.
-        using Clock = std::chrono::steady_clock;
-        const auto deadline = Clock::now() + std::chrono::milliseconds(250);
-        for (;;) {
-            int err = snd_seq_event_output_direct(seq_, &ev);
-            if (err >= 0) return true;
-            if (err != -EAGAIN || Clock::now() >= deadline) return false;
-            pollfd pfds[4]{};
-            const int count = snd_seq_poll_descriptors(seq_, pfds, 4, POLLOUT);
-            if (count > 0) {
-                poll(pfds, static_cast<nfds_t>(count), 5);
-            } else {
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            }
+    bool sendMidi(const std::vector<uint8_t>& message) override {
+        if (seq_ == nullptr || message.size() < 2 || message.size() > 3) return false;
+        const uint8_t status = message[0];
+        if (status < 0x80 || status >= 0xF0) return false;
+        for (size_t i = 1; i < message.size(); ++i) {
+            if (message[i] >= 0x80) return false;
         }
+        const uint8_t channel = status & 0x0F;
+        const uint8_t kind = status & 0xF0;
+
+        snd_seq_event_t ev;
+        snd_seq_ev_clear(&ev);
+        snd_seq_ev_set_source(&ev, ourPort_);
+        snd_seq_ev_set_dest(&ev, dstClient_, dstPort_);
+
+        switch (kind) {
+            case 0x80:
+                if (message.size() != 3) return false;
+                snd_seq_ev_set_noteoff(&ev, channel, message[1], message[2]);
+                break;
+            case 0x90:
+                if (message.size() != 3) return false;
+                snd_seq_ev_set_noteon(&ev, channel, message[1], message[2]);
+                break;
+            case 0xA0:
+                if (message.size() != 3) return false;
+                snd_seq_ev_set_keypress(&ev, channel, message[1], message[2]);
+                break;
+            case 0xB0:
+                if (message.size() != 3) return false;
+                snd_seq_ev_set_controller(&ev, channel, message[1], message[2]);
+                break;
+            case 0xC0:
+                if (message.size() != 2) return false;
+                snd_seq_ev_set_pgmchange(&ev, channel, message[1]);
+                break;
+            case 0xD0:
+                if (message.size() != 2) return false;
+                snd_seq_ev_set_chanpress(&ev, channel, message[1]);
+                break;
+            case 0xE0: {
+                if (message.size() != 3) return false;
+                const int value = ((message[2] << 7) | message[1]) - 8192;
+                snd_seq_ev_set_pitchbend(&ev, channel, value);
+                break;
+            }
+            default:
+                return false;
+        }
+        return outputDirect(&ev);
     }
 
     bool receiveSysex(std::vector<uint8_t>& wire, int timeoutMs) override {
@@ -170,6 +202,29 @@ public:
     }
 
 private:
+    bool outputDirect(snd_seq_event_t* ev) {
+        // Deliver immediately instead of enqueueing on a scheduled queue. Without
+        // this the event keeps queue 0, which usually does not exist, and the
+        // kernel rejects every write.
+        snd_seq_ev_set_direct(ev);
+        // The sequencer is opened non-blocking, so retry briefly when the kernel
+        // output buffer is temporarily full.
+        using Clock = std::chrono::steady_clock;
+        const auto deadline = Clock::now() + std::chrono::milliseconds(250);
+        for (;;) {
+            int err = snd_seq_event_output_direct(seq_, ev);
+            if (err >= 0) return true;
+            if (err != -EAGAIN || Clock::now() >= deadline) return false;
+            pollfd pfds[4]{};
+            const int count = snd_seq_poll_descriptors(seq_, pfds, 4, POLLOUT);
+            if (count > 0) {
+                poll(pfds, static_cast<nfds_t>(count), 5);
+            } else {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        }
+    }
+
     // Reads every queued sequencer event into rxQueue_. Returns true if at least
     // one SysEx message is available.
     bool drainEvents() {
@@ -268,6 +323,7 @@ std::string portLabel(const MidiPortInfo& port) {
     if (!port.clientName.empty() && label.find(port.clientName) == std::string::npos) {
         label = port.clientName + " / " + label;
     }
+    if (port.isPipewire) return label + "  (PipeWire)";
     return label + "  (" + std::to_string(port.client) + ":" + std::to_string(port.port) + ")";
 }
 
@@ -277,6 +333,7 @@ std::unique_ptr<MidiTransport> makeAlsaTransport() {
 
 std::unique_ptr<MidiTransport> makeTransport(const std::string& portId) {
     if (portId.rfind("demo:", 0) == 0) return makeMockTransport();
+    if (portId.rfind("pipewire:", 0) == 0) return makePipewireTransport();
     return makeAlsaTransport();
 }
 

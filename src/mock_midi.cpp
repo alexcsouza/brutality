@@ -27,6 +27,7 @@ struct MockDevice {
     DeviceSettings settings{16, 2, 0, true};
     std::string firmware = "1.0.3.2";
     bool initialized = false;
+    std::vector<std::vector<uint8_t>> midiMessages;
 };
 
 MockDevice& mockDevice() {
@@ -146,6 +147,17 @@ public:
         return true;
     }
 
+    bool sendMidi(const std::vector<uint8_t>& message) override {
+        if (!open_ || message.size() < 2 || message.size() > 3) return false;
+        if (message[0] < 0x80 || message[0] >= 0xF0) return false;
+        for (size_t i = 1; i < message.size(); ++i) {
+            if (message[i] >= 0x80) return false;
+        }
+        std::lock_guard<std::mutex> lock(mockDevice().mutex);
+        mockDevice().midiMessages.push_back(message);
+        return true;
+    }
+
     bool receiveSysex(std::vector<uint8_t>& wire, int timeoutMs) override {
         if (!open_) return false;
         using Clock = std::chrono::steady_clock;
@@ -249,6 +261,14 @@ void resetMockDevice() {
     mockDevice().project = makeDemoProject();
     mockDevice().settings = DeviceSettings{16, 2, 0, true};
     mockDevice().initialized = false;
+    mockDevice().midiMessages.clear();
+}
+
+std::vector<std::vector<uint8_t>> takeMockMidiMessages() {
+    std::lock_guard<std::mutex> lock(mockDevice().mutex);
+    std::vector<std::vector<uint8_t>> out;
+    out.swap(mockDevice().midiMessages);
+    return out;
 }
 
 }  // namespace mb

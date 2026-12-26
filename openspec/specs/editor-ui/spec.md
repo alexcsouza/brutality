@@ -42,6 +42,14 @@ popups SHALL be centered over a dimmed background.
 - **WHEN** the center editor width falls below 580 pixels
 - **THEN** the 64-step grid switches from 16 columns to 8 columns
 
+#### Scenario: Side containers are draggable
+- **WHEN** the user drags the vertical grip between the left container and the center editor, or between the center editor and the right container
+- **THEN** the corresponding side container resizes horizontally, clamped so the center editor retains its minimum width, and the layout reflows responsively
+
+#### Scenario: Side container widths reset
+- **WHEN** the user double-clicks a side-container resize grip
+- **THEN** that side container returns to its automatic responsive width
+
 ### Requirement: Top bar controls and device pill
 The top bar SHALL show the BruteSeq brand (hiding the wordmark on narrow windows), a device
 selector/connection pill, Connect or Disconnect button, Read button, Send button with a
@@ -67,20 +75,74 @@ selected sequence will be sent.
 - **THEN** the Send button shows a badge with the number of modified sequences
 
 ### Requirement: Sequence sidebar
-The sidebar SHALL display cards for all eight sequences showing the 1-based sequence
-number, sequence name, either `Empty` or step and note counts, a miniature pitch preview
-of the pattern, and a modified indicator when edits have not been sent to the device.
-Clicking a card SHALL select that sequence. The sidebar SHALL also show a Project File
-panel with untitled/current filename, path, `SAVED`/`UNSAVED` state, Open and Save as
-buttons, and a shortcuts reference panel.
+The sidebar SHALL display all eight sequences inside one single Sequences container,
+showing rows with the 1-based sequence number, editable sequence name, either `Empty` or
+step and note counts, a miniature pitch preview of the pattern, and a modified indicator
+when edits have not been sent to the device. Clicking a row SHALL select that sequence.
+Double-clicking a row name or using the rename button in the center sequence header SHALL
+start inline name editing; committing a name SHALL mark the project dirty and be undoable.
+The sidebar SHALL also show a Project File container with untitled/current filename, path,
+`SAVED`/`UNSAVED` state, Open and Save as buttons, and a Shortcuts container.
 
 #### Scenario: Selecting a sequence from the sidebar
-- **WHEN** the user clicks the card for Sequence 03
+- **WHEN** the user clicks the row for Sequence 03
 - **THEN** sequence 3 becomes the active sequence and its details fill the center editor
 
 #### Scenario: Modified sequences are marked
 - **WHEN** a sequence has unsent edits
-- **THEN** its sidebar card and the center header show a modified indicator
+- **THEN** its sidebar row and the center header show a modified indicator
+
+#### Scenario: Sequence names are editable
+- **WHEN** the user double-clicks a sequence name and enters `Bassline`
+- **THEN** the row and center header show `Bassline`, the project becomes dirty, and the name is saved in the `.mbseq` file
+
+### Requirement: Minimizable containers
+Every main panel container SHALL provide a minimize/expand chevron in its header. When
+minimized, a container SHALL collapse to a compact title bar (40 px) that hides its body
+content while preserving its state and controls when expanded. This SHALL apply to the
+Sequences, Project File, and Shortcuts containers, the center Sequence Header, Step Grid,
+Pitch Lane, and Transport containers, and the Inspector, Sequence Tools, and Clock
+Settings containers. Collapsing the step grid, sequence header, or transport SHALL let the
+expanded pitch lane grow into the freed vertical space.
+
+#### Scenario: Minimizing a container hides its body
+- **WHEN** the user clicks the minimize chevron on the Step Grid container
+- **THEN** the Step Grid collapses to a compact title bar and the pitch lane expands
+
+#### Scenario: Expanding restores the container
+- **WHEN** the user clicks the chevron on a minimized container
+- **THEN** the container expands with its previous contents and state intact
+
+### Requirement: Dockable containers and persisted layout
+The system SHALL provide a dotted drag grip in every container header. Dragging a grip
+over another container SHALL show a horizontal docking indicator above or below the
+target container (based on whether the pointer is in the top or bottom half) and on drop
+SHALL insert the dragged container at that position, shifting intervening containers.
+Side containers (Sequences, Project File, Shortcuts, Inspector, Sequence Tools, Clock
+Settings) SHALL dock vertically within a column or across the left and right columns, with
+at least one container remaining in each side column. Center containers (Sequence Header,
+Step Grid, Pitch Lane, Transport) SHALL dock vertically only and SHALL reject drops from
+side containers (and side containers SHALL reject drops from center containers). A
+floating dock label SHALL follow the pointer. The layout configuration (left, right, and
+center container order, minimized containers, and side pane widths) SHALL be persisted in
+the hidden plain-text file `~/.bruteseq-layout` in the user's home directory and restored
+on startup, falling back to defaults when missing or invalid.
+
+#### Scenario: Side containers dock across columns
+- **WHEN** the user drags the Sequences grip and drops it below the Inspector container
+- **THEN** Sequences is inserted after Inspector, even across the left and right columns
+
+#### Scenario: Center containers dock vertically
+- **WHEN** the user drags the Step Grid grip and drops it above the Pitch Lane container
+- **THEN** the Step Grid is inserted immediately before Pitch Lane in the center column
+
+#### Scenario: Center and side containers do not mix
+- **WHEN** the user drags a side container grip over a center container, or a center container grip over a side container
+- **THEN** no docking target is shown and no move occurs
+
+#### Scenario: Layout persists across restarts
+- **WHEN** the user docks containers, minimizes containers, or resizes side panes and restarts the application
+- **THEN** the saved container order, minimized states, and side widths are restored from `~/.bruteseq-layout`
 
 ### Requirement: Step grid
 The center editor SHALL display 64 step tiles across four 16-step rows (or eight 8-step
