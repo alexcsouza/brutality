@@ -11,6 +11,7 @@ The toolbars can be dragged to be shown in a different order or position in head
 ### Toolbars and buttons
 The following toolbars can be visible for the user:
 
+````
 * File
     - New
     - Open
@@ -37,3 +38,5 @@ The following toolbars can be visible for the user:
 * Info
     - Logs
     - Shortcuts
+
+````

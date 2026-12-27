@@ -1347,9 +1347,11 @@ void App::togglePanelHidden(const char* id) {
 }
 
 void App::resetLayout() {
-    leftPanels_ = {"sidebar.sequences", "sidebar.project", "sidebar.shortcuts"};
+    leftPanels_ = {"sidebar.sequences", "sidebar.shortcuts"};
     rightPanels_ = {"inspector.step", "inspector.tools", "inspector.clock"};
     centerPanels_ = {"center.header", "center.grid", "center.pitch", "center.transport"};
+    toolbarOrder_ = {"file", "edit", "device", "info"};
+    dragToolbarId_.clear();
     minimizedPanels_.clear();
     hiddenPanels_.clear();
     leftPaneWidth_ = 0.0f;
@@ -1481,8 +1483,7 @@ void App::processPanelDragAndDrop() {
     }
 
     static const std::pair<const char*, const char*> kTitles[] = {
-        {"sidebar.sequences", "SEQUENCES"}, {"sidebar.project", "PROJECT FILE"},
-        {"sidebar.shortcuts", "SHORTCUTS"}, {"inspector.step", "INSPECTOR"},
+        {"sidebar.sequences", "SEQUENCES"}, {"sidebar.shortcuts", "SHORTCUTS"}, {"inspector.step", "INSPECTOR"},
         {"inspector.tools", "SEQUENCE TOOLS"}, {"inspector.clock", "CLOCK SETTINGS"},
         {"center.header", "SEQUENCE HEADER"}, {"center.grid", "STEP GRID"},
         {"center.pitch", "PITCH LANE"}, {"center.transport", "TRANSPORT"},
@@ -1520,10 +1521,10 @@ void App::loadLayoutConfig() {
     const std::vector<std::string> sideDefaultsLeft = leftPanels_;
     const std::vector<std::string> sideDefaultsRight = rightPanels_;
     const std::vector<std::string> centerDefaults = centerPanels_;
-    const std::vector<std::string> allSide = {"sidebar.sequences", "sidebar.project", "sidebar.shortcuts",
+    const std::vector<std::string> allSide = {"sidebar.sequences", "sidebar.shortcuts",
                                               "inspector.step", "inspector.tools", "inspector.clock"};
     const std::vector<std::string> allCenter = {"center.header", "center.grid", "center.pitch", "center.transport"};
-    const std::vector<std::string> allIds = {"sidebar.sequences", "sidebar.project", "sidebar.shortcuts",
+    const std::vector<std::string> allIds = {"sidebar.sequences", "sidebar.shortcuts",
                                              "inspector.step", "inspector.tools", "inspector.clock",
                                              "center.header", "center.grid", "center.pitch", "center.transport"};
     (void)sideDefaultsLeft;
@@ -1558,6 +1559,7 @@ void App::loadLayoutConfig() {
     std::vector<std::string> loadedCenter = centerDefaults;
     std::string minimizedText;
     std::string hiddenText;
+    std::string toolbarsText;
     float loadedLeftWidth = leftPaneWidth_;
     float loadedRightWidth = rightPaneWidth_;
 
@@ -1589,6 +1591,8 @@ void App::loadLayoutConfig() {
             minimizedText = value;
         } else if (key == "hidden") {
             hiddenText = value;
+        } else if (key == "toolbars") {
+            toolbarsText = value;
         } else if (key == "left_width") {
             try {
                 const float v = std::stof(value);
@@ -1607,7 +1611,7 @@ void App::loadLayoutConfig() {
     std::vector<std::string> combined = loadedLeft;
     combined.insert(combined.end(), loadedRight.begin(), loadedRight.end());
     if (validOrder(combined, allSide) && !loadedLeft.empty() && !loadedRight.empty()) {
-        // Both columns must be valid, non-empty partitions of the six side containers.
+        // Both columns must be valid, non-empty partitions of the side containers.
         bool partitionOk = true;
         for (const auto& id : loadedLeft) {
             if (std::find(loadedRight.begin(), loadedRight.end(), id) != loadedRight.end()) partitionOk = false;
@@ -1629,6 +1633,9 @@ void App::loadLayoutConfig() {
     for (const std::string& id : parseList(hiddenText)) {
         if (std::find(allIds.begin(), allIds.end(), id) != allIds.end()) hiddenPanels_[id] = true;
     }
+    const std::vector<std::string> toolbarUniverse = {"file", "edit", "device", "info"};
+    const std::vector<std::string> loadedToolbars = parseList(toolbarsText);
+    if (validOrder(loadedToolbars, toolbarUniverse)) toolbarOrder_ = loadedToolbars;
 }
 
 void App::saveLayoutConfig() {
@@ -1656,6 +1663,7 @@ void App::saveLayoutConfig() {
         if (state) hidden.push_back(id);
     }
     out << "hidden=" << joinList(hidden) << "\n";
+    out << "toolbars=" << joinList(toolbarOrder_) << "\n";
     out << "left_width=" << leftPaneWidth_ << "\n";
     out << "right_width=" << rightPaneWidth_ << "\n";
     out.flush();

@@ -298,6 +298,7 @@ int main(int argc, char** argv) {
         SDL_SetWindowIcon(window, icon);
         SDL_FreeSurface(icon);
     }
+    SDL_MaximizeWindow(window);
 
     Uint32 rendererFlags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE;
     SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, rendererFlags);

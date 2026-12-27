@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="438" viewBox="0 0 800 438" role="img" aria-label="MicroBrute Patch Configurator layout">
+  <title>MicroBrute Patch Configurator</title>
+  <defs>
+    <style>
+      .title { font-family: Arial, Helvetica, sans-serif; font-weight: 500; fill: #F7922D; }
+      .subtitle { font-family: Arial, Helvetica, sans-serif; font-weight: 400; fill: #F7922D; }
+      .note { font-family: Arial, Helvetica, sans-serif; fill: #9A9A9A; }
+      .panel-title { font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 5.6px; fill: #FFFFFF; text-anchor: middle; letter-spacing: 0.25px; }
+      .label { font-family: Arial, Helvetica, sans-serif; font-size: 6.1px; fill: #F7922D; text-anchor: middle; }
+      .label-small { font-family: Arial, Helvetica, sans-serif; font-size: 5.1px; fill: #F7922D; text-anchor: middle; }
+      .label-left { font-family: Arial, Helvetica, sans-serif; font-size: 5.4px; fill: #F7922D; }
+      .label-right { font-family: Arial, Helvetica, sans-serif; font-size: 5.1px; fill: #F7922D; text-anchor: end; }
+      .cv { font-family: Arial, Helvetica, sans-serif; font-size: 4.4px; fill: #F7922D; }
+      .panel { fill: #FFFFFF; stroke: #F7922D; stroke-width: 1.2; }
+    </style>
+
+    <!-- Large rotary knob, centered at (0,0). -->
+    <g id="knob">
+      <circle cx="0" cy="0" r="25" fill="#FFFFFF" stroke="#F7922D" stroke-width="1.5"/>
+      <g stroke="#FBC48F" stroke-width="0.75" stroke-linecap="round">
+        <line x1="0" y1="-27.5" x2="0" y2="-29.5"/>
+        <line x1="19.4" y1="-19.4" x2="20.8" y2="-20.8"/>
+        <line x1="27.5" y1="0" x2="29.5" y2="0"/>
+        <line x1="19.4" y1="19.4" x2="20.8" y2="20.8"/>
+        <line x1="0" y1="27.5" x2="0" y2="29.5"/>
+        <line x1="-19.4" y1="19.4" x2="-20.8" y2="20.8"/>
+        <line x1="-27.5" y1="0" x2="-29.5" y2="0"/>
+        <line x1="-19.4" y1="-19.4" x2="-20.8" y2="-20.8"/>
+      </g>
+      <circle cx="0" cy="0" r="17.5" fill="#EEEEEE" stroke="#E3E3E3" stroke-width="1.2"/>
+      <circle cx="0" cy="0" r="12.5" fill="#FFFFFF" stroke="#F3F3F3" stroke-width="1"/>
+      <line x1="-5.3" y1="5.3" x2="-15.6" y2="15.6" stroke="#F7922D" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+
+    <!-- Master volume knob. -->
+    <g id="master-knob">
+      <circle cx="0" cy="0" r="26.5" fill="#FFFFFF" stroke="#F7922D" stroke-width="1.5"/>
+      <g stroke="#FBC48F" stroke-width="0.75" stroke-linecap="round">
+        <line x1="0" y1="-29" x2="0" y2="-31"/>
+        <line x1="20.5" y1="-20.5" x2="21.9" y2="-21.9"/>
+        <line x1="29" y1="0" x2="31" y2="0"/>
+        <line x1="20.5" y1="20.5" x2="21.9" y2="21.9"/>
+        <line x1="0" y1="29" x2="0" y2="31"/>
+        <line x1="-20.5" y1="20.5" x2="-21.9" y2="21.9"/>
+        <line x1="-29" y1="0" x2="-31" y2="0"/>
+        <line x1="-20.5" y1="-20.5" x2="-21.9" y2="-21.9"/>
+      </g>
+      <circle cx="0" cy="0" r="18.5" fill="#EEEEEE" stroke="#E3E3E3" stroke-width="1.3"/>
+      <circle cx="0" cy="0" r="13" fill="#FFFFFF" stroke="#F3F3F3" stroke-width="1"/>
+      <line x1="0" y1="-17.5" x2="0" y2="-5.5" stroke="#F7922D" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+
+    <!-- Small mod-matrix knob. -->
+    <g id="small-knob">
+      <circle cx="0" cy="0" r="8.3" fill="#FFFFFF" stroke="#F7922D" stroke-width="1.1"/>
+      <circle cx="0" cy="0" r="5.1" fill="#EEEEEE" stroke="#E3E3E3" stroke-width="1"/>
+      <line x1="0.2" y1="4.8" x2="3.6" y2="3.8" stroke="#F7922D" stroke-width="1.1" stroke-linecap="round"/>
+    </g>
+
+    <!-- Vertical toggle switch with thumb at the bottom. -->
+    <g id="toggle">
+      <rect x="-7.5" y="-20" width="15" height="40" rx="7.5" fill="#F5F5F5" stroke="#F7922D" stroke-width="1.3"/>
+      <rect x="-5.5" y="-18" width="11" height="20" rx="5.5" fill="#EEEEEE"/>
+      <circle cx="0" cy="13" r="5.2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1"/>
+    </g>
+
+    <!-- Envelope fader with its scale line and handle. -->
+    <g id="fader">
+      <rect x="0" y="0" width="31" height="106" rx="5" fill="#EEEEEE" stroke="#F6B67C" stroke-width="1.2"/>
+      <rect x="2.5" y="77" width="26" height="24" rx="3" fill="#FFFFFF" stroke="#E4E4E4" stroke-width="1"/>
+      <line x1="3" y1="89" x2="28" y2="89" stroke="#F7922D" stroke-width="1.5"/>
+    </g>
+  </defs>
+
+  <rect x="0" y="0" width="800" height="438" fill="#FFFFFF"/>
+
+
+  <!-- Header -->
+  <text x="92" y="39" class="title" font-size="24.5" letter-spacing="0.7">MICROBRUTE</text>
+  <text x="92" y="61" class="subtitle" font-size="17.2" letter-spacing="0.65">PATCH CONFIGURATOR</text>
+  <text x="450" y="20" class="note" font-size="6.5">Dial up your favorite MicroBrute patches and click &quot;Save&quot; to be redirected to a</text>
+  <text x="450" y="30" class="note" font-size="6.5">page with your saved configuration. The address bar will contain a link to your</text>
+  <text x="450" y="40" class="note" font-size="6.5">patch to save or share. The site is an ongoing project that is not affiliated with</text>
+  <text x="450" y="50" class="note" font-size="6.5">Arturia.</text>
+
+  <rect x="92" y="83" width="270" height="166" rx="2" class="panel"/>
+  <path d="M94,83 H360 Q362,83 362,85 V89 H92 V85 Q92,83 94,83 Z" fill="#F7922D"/>
+  <path d="M187.5,87 H266.5 V93.5 Q266.5,96.5 263.5,96.5 H190.5 Q187.5,96.5 187.5,93.5 Z" fill="#F7922D"/>
+  <text x="227.0" y="93.3" class="panel-title">OSCILLATOR</text>
+  <rect x="365" y="83" width="202" height="166" rx="2" class="panel"/>
+  <path d="M367,83 H565 Q567,83 567,85 V89 H365 V85 Q365,83 367,83 Z" fill="#F7922D"/>
+  <path d="M438.0,87 H494.0 V93.5 Q494.0,96.5 491.0,96.5 H441.0 Q438.0,96.5 438.0,93.5 Z" fill="#F7922D"/>
+  <text x="466.0" y="93.3" class="panel-title">FILTER</text>
+  <rect x="602" y="83" width="124" height="87" rx="2" class="panel"/>
+  <path d="M604,83 H724 Q726,83 726,85 V89 H602 V85 Q602,83 604,83 Z" fill="#F7922D"/>
+  <path d="M624.0,87 H704.0 V93.5 Q704.0,96.5 701.0,96.5 H627.0 Q624.0,96.5 624.0,93.5 Z" fill="#F7922D"/>
+  <text x="664.0" y="93.3" class="panel-title">MOD MATRIX</text>
+  <rect x="645" y="177" width="81" height="67" rx="2" class="panel"/>
+  <path d="M647,177 H724 Q726,177 726,179 V183 H645 V179 Q645,177 647,177 Z" fill="#F7922D"/>
+  <path d="M660.5,181 H710.5 V187.5 Q710.5,190.5 707.5,190.5 H663.5 Q660.5,190.5 660.5,187.5 Z" fill="#F7922D"/>
+  <text x="685.5" y="187.3" class="panel-title">OCTAVE</text>
+  <rect x="92" y="251" width="88" height="160" rx="2" class="panel"/>
+  <path d="M94,251 H178 Q180,251 180,253 V257 H92 V253 Q92,251 94,251 Z" fill="#F7922D"/>
+  <path d="M99.0,255 H173.0 V261.5 Q173.0,264.5 170.0,264.5 H102.0 Q99.0,264.5 99.0,261.5 Z" fill="#F7922D"/>
+  <text x="136.0" y="261.3" class="panel-title">CONTROLS</text>
+  <rect x="182" y="251" width="140" height="160" rx="2" class="panel"/>
+  <path d="M184,251 H320 Q322,251 322,253 V257 H182 V253 Q182,251 184,251 Z" fill="#F7922D"/>
+  <path d="M229.0,255 H275.0 V261.5 Q275.0,264.5 272.0,264.5 H232.0 Q229.0,264.5 229.0,261.5 Z" fill="#F7922D"/>
+  <text x="252.0" y="261.3" class="panel-title">LFO</text>
+  <rect x="324" y="251" width="253" height="160" rx="2" class="panel"/>
+  <path d="M326,251 H575 Q577,251 577,253 V257 H324 V253 Q324,251 326,251 Z" fill="#F7922D"/>
+  <path d="M413.5,255 H487.5 V261.5 Q487.5,264.5 484.5,264.5 H416.5 Q413.5,264.5 413.5,261.5 Z" fill="#F7922D"/>
+  <text x="450.5" y="261.3" class="panel-title">ENVELOPE</text>
+  <rect x="580" y="251" width="143" height="160" rx="2" class="panel"/>
+  <path d="M582,251 H721 Q723,251 723,253 V257 H580 V253 Q580,251 582,251 Z" fill="#F7922D"/>
+  <path d="M611.5,255 H691.5 V261.5 Q691.5,264.5 688.5,264.5 H614.5 Q611.5,264.5 611.5,261.5 Z" fill="#F7922D"/>
+  <text x="651.5" y="261.3" class="panel-title">SEQUENCER</text>
+  <use href="#knob" transform="translate(124.0 128.0)"/>
+  <text x="124.0" y="164.0" class="label">Sub &gt; Fifth</text>
+  <line x1="124" y1="168" x2="124" y2="176" stroke="#F7922D" stroke-width="1.5"/>
+  <use href="#knob" transform="translate(124.0 200.0)"/>
+  <text x="124.0" y="238.0" class="label">Overtone</text>
+  <use href="#knob" transform="translate(193.0 128.0) rotate(-35)"/>
+  <text x="193.0" y="164.0" class="label">Ultrasaw</text>
+  <line x1="193" y1="168" x2="193" y2="176" stroke="#F7922D" stroke-width="1.5"/>
+  <use href="#knob" transform="translate(193.0 200.0) rotate(35)"/>
+  <text x="193.0" y="238.0" class="label">Saw</text>
+  <use href="#knob" transform="translate(261.0 128.0) rotate(-20)"/>
+  <text x="261.0" y="164.0" class="label">Pulse Width</text>
+  <line x1="261" y1="168" x2="261" y2="176" stroke="#F7922D" stroke-width="1.5"/>
+  <use href="#knob" transform="translate(261.0 200.0)"/>
+  <text x="261.0" y="238.0" class="label">Square</text>
+  <use href="#knob" transform="translate(329.0 128.0)"/>
+  <text x="329.0" y="164.0" class="label">Metalizer</text>
+  <line x1="329" y1="168" x2="329" y2="176" stroke="#F7922D" stroke-width="1.5"/>
+  <use href="#knob" transform="translate(329.0 200.0) rotate(-25)"/>
+  <text x="329.0" y="238.0" class="label">Triangle</text>
+  <use href="#knob" transform="translate(397.0 128.0) rotate(-30)"/>
+  <text x="397.0" y="164.0" class="label">Cutoff</text>
+  <use href="#knob" transform="translate(465.0 128.0) rotate(-10)"/>
+  <text x="465.0" y="164.0" class="label">Resonance</text>
+  <use href="#knob" transform="translate(465.0 200.0) rotate(20)"/>
+  <text x="465.0" y="238.0" class="label">Env Amt</text>
+  <use href="#knob" transform="translate(533.0 128.0) rotate(-30)"/>
+  <text x="533.0" y="164.0" class="label">Brute Factor</text>
+  <use href="#knob" transform="translate(533.0 200.0) rotate(10)"/>
+  <text x="533.0" y="238.0" class="label">KBD Tracking</text>
+  <use href="#toggle" transform="translate(397.0 200.0)"/>
+  <text x="412.0" y="188.0" class="label-left">HP</text>
+  <text x="412.0" y="200.0" class="label-left">BP</text>
+  <text x="412.0" y="212.0" class="label-left">LP</text>
+  <text x="397.0" y="234.0" class="label">Mode</text>
+  <text x="606" y="101.5" class="cv">CV Out</text>
+  <text x="722" y="101.5" class="cv" text-anchor="end">CV In</text>
+  <use href="#small-knob" transform="translate(617.0 114.5) rotate(-25)"/>
+  <text x="617.0" y="131.5" class="label-small">ENV</text>
+  <use href="#small-knob" transform="translate(617.0 145.5) rotate(25)"/>
+  <text x="617.0" y="158.5" class="label-small">LFO</text>
+  <use href="#small-knob" transform="translate(648.0 114.5) rotate(20)"/>
+  <text x="648.0" y="131.5" class="label-small">Metal</text>
+  <use href="#small-knob" transform="translate(648.0 145.5) rotate(-15)"/>
+  <text x="648.0" y="158.5" class="label-small">Pitch</text>
+  <use href="#small-knob" transform="translate(679.0 114.5) rotate(-25)"/>
+  <text x="679.0" y="131.5" class="label-small">Saw</text>
+  <use href="#small-knob" transform="translate(679.0 145.5) rotate(25)"/>
+  <text x="679.0" y="158.5" class="label-small">Filter</text>
+  <use href="#small-knob" transform="translate(711.0 114.5) rotate(20)"/>
+  <text x="711.0" y="131.5" class="label-small">Sub</text>
+  <use href="#small-knob" transform="translate(711.0 145.5) rotate(-15)"/>
+  <text x="711.0" y="158.5" class="label-small">PWM</text>
+  <use href="#master-knob" transform="translate(607.5 204.5) rotate(180)"/>
+  <text x="607.5" y="242.0" class="label">Master Volume</text>
+  <text x="654.5" y="197.5" class="label-small">-2</text>
+  <text x="670.0" y="197.5" class="label-small">-1</text>
+  <text x="685.5" y="197.5" class="label-small">0</text>
+  <text x="701.0" y="197.5" class="label-small">1</text>
+  <text x="716.5" y="197.5" class="label-small">2</text>
+  <circle cx="654.5" cy="207.5" r="3.7" fill="#EEEEEE" stroke="#E3E3E3" stroke-width="0.8"/>
+  <circle cx="670.0" cy="207.5" r="3.7" fill="#EEEEEE" stroke="#E3E3E3" stroke-width="0.8"/>
+  <circle cx="685.5" cy="207.5" r="3.7" fill="#F7922D"/>
+  <circle cx="701.0" cy="207.5" r="3.7" fill="#EEEEEE" stroke="#E3E3E3" stroke-width="0.8"/>
+  <circle cx="716.5" cy="207.5" r="3.7" fill="#EEEEEE" stroke="#E3E3E3" stroke-width="0.8"/>
+  <rect x="653" y="220" width="28" height="9" rx="2.5" fill="#EEEEEE" stroke="#E3E3E3" stroke-width="0.8"/>
+  <rect x="690" y="220" width="28" height="9" rx="2.5" fill="#EEEEEE" stroke="#E3E3E3" stroke-width="0.8"/>
+  <use href="#knob" transform="translate(136.0 298.0) rotate(-25)"/>
+  <text x="136.0" y="332.0" class="label">Glide</text>
+  <use href="#toggle" transform="translate(136.0 364.0)"/>
+  <text x="156.0" y="350.0" class="label-left">LFO</text>
+  <text x="156.0" y="364.0" class="label-left">Amt</text>
+  <text x="156.0" y="378.0" class="label-left">Cutoff</text>
+  <text x="136.0" y="398.0" class="label">Mod Wheel</text>
+  <use href="#knob" transform="translate(215.0 298.0) rotate(-25)"/>
+  <text x="215.0" y="332.0" class="label">Amount</text>
+  <use href="#knob" transform="translate(287.0 298.0) rotate(-25)"/>
+  <text x="287.0" y="332.0" class="label">Rate</text>
+  <use href="#toggle" transform="translate(211.0 364.0)"/>
+  <text x="229.0" y="350.0" class="label-left">Sq</text>
+  <text x="229.0" y="362.0" class="label-left">Saw</text>
+  <text x="229.0" y="374.0" class="label-left">Tri</text>
+  <text x="211.0" y="398.0" class="label">Wave</text>
+  <use href="#toggle" transform="translate(287.0 364.0)"/>
+  <text x="305.0" y="354.0" class="label-left">Seq</text>
+  <text x="305.0" y="374.0" class="label-left">Free</text>
+  <text x="287.0" y="398.0" class="label">Sync</text>
+  <use href="#knob" transform="translate(357.0 298.0) rotate(-35)"/>
+  <text x="357.0" y="332.0" class="label">Env Amt</text>
+  <use href="#toggle" transform="translate(357.0 364.0)"/>
+  <text x="375.0" y="355.0" class="label-left">Env</text>
+  <text x="375.0" y="378.0" class="label-left">Gate</text>
+  <text x="357.0" y="398.0" class="label">VCA</text>
+  <line x1="397.5" y1="267" x2="397.5" y2="388" stroke="#F7922D" stroke-width="1.4"/>
+  <line x1="397.5" y1="281" x2="402.5" y2="281" stroke="#F7922D" stroke-width="1.1"/>
+  <line x1="397.5" y1="325" x2="402.5" y2="325" stroke="#F7922D" stroke-width="1.1"/>
+  <line x1="397.5" y1="369" x2="402.5" y2="369" stroke="#F7922D" stroke-width="1.1"/>
+  <use href="#fader" transform="translate(405.0 270)"/>
+  <text x="420.5" y="394.0" class="label">Attack</text>
+  <line x1="442.5" y1="267" x2="442.5" y2="388" stroke="#F7922D" stroke-width="1.4"/>
+  <line x1="442.5" y1="281" x2="447.5" y2="281" stroke="#F7922D" stroke-width="1.1"/>
+  <line x1="442.5" y1="325" x2="447.5" y2="325" stroke="#F7922D" stroke-width="1.1"/>
+  <line x1="442.5" y1="369" x2="447.5" y2="369" stroke="#F7922D" stroke-width="1.1"/>
+  <use href="#fader" transform="translate(450.0 270)"/>
+  <text x="465.5" y="394.0" class="label">Decay</text>
+  <line x1="487.5" y1="267" x2="487.5" y2="388" stroke="#F7922D" stroke-width="1.4"/>
+  <line x1="487.5" y1="281" x2="492.5" y2="281" stroke="#F7922D" stroke-width="1.1"/>
+  <line x1="487.5" y1="325" x2="492.5" y2="325" stroke="#F7922D" stroke-width="1.1"/>
+  <line x1="487.5" y1="369" x2="492.5" y2="369" stroke="#F7922D" stroke-width="1.1"/>
+  <use href="#fader" transform="translate(495.0 270)"/>
+  <text x="510.5" y="394.0" class="label">Sustain</text>
+  <line x1="532.5" y1="267" x2="532.5" y2="388" stroke="#F7922D" stroke-width="1.4"/>
+  <line x1="532.5" y1="281" x2="537.5" y2="281" stroke="#F7922D" stroke-width="1.1"/>
+  <line x1="532.5" y1="325" x2="537.5" y2="325" stroke="#F7922D" stroke-width="1.1"/>
+  <line x1="532.5" y1="369" x2="537.5" y2="369" stroke="#F7922D" stroke-width="1.1"/>
+  <use href="#fader" transform="translate(540.0 270)"/>
+  <text x="555.5" y="394.0" class="label">Release</text>
+  <use href="#knob" transform="translate(617.5 298.0)"/>
+  <text x="617.5" y="332.0" class="label">Pattern</text>
+  <use href="#knob" transform="translate(690.5 298.0) rotate(-30)"/>
+  <text x="690.5" y="332.0" class="label">Rate</text>
+  <use href="#toggle" transform="translate(617.5 364.0)"/>
+  <text x="637.5" y="350.0" class="label-left">Play</text>
+  <text x="637.5" y="364.0" class="label-left">Off</text>
+  <text x="637.5" y="378.0" class="label-left">Record</text>
+  <text x="617.5" y="398.0" class="label">Play</text>
+</svg>

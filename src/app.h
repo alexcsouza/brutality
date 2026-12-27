@@ -176,6 +176,7 @@ private:
 
     // ---- shared UI helpers (app_ui.cpp) ----
     void renderTopBar(float width, float height);
+    void renderToolbars(float width, float top, float barH);
     void renderMainMenu(float width, float height);
     void renderSidebar(float x, float y, float width, float height);
     void renderCenter(float x, float y, float width, float height);
@@ -222,6 +223,7 @@ private:
     int selectedStep_ = 0;
     std::string currentFile_;
     bool docDirty_ = false;
+    std::string windowTitle_;
 
     std::vector<Snapshot> undoStack_;
     std::vector<Snapshot> redoStack_;
@@ -242,9 +244,11 @@ private:
         float w = 0.0f;
         float h = 0.0f;
     };
-    std::vector<std::string> leftPanels_{"sidebar.sequences", "sidebar.project", "sidebar.shortcuts"};
+    std::vector<std::string> leftPanels_{"sidebar.sequences", "sidebar.shortcuts"};
     std::vector<std::string> rightPanels_{"inspector.step", "inspector.tools", "inspector.clock"};
     std::vector<std::string> centerPanels_{"center.header", "center.grid", "center.pitch", "center.transport"};
+    std::vector<std::string> toolbarOrder_{"file", "edit", "device", "info"};
+    std::string dragToolbarId_;
     std::map<std::string, PanelDropTarget> panelDropRects_;
     std::string dragPanelId_;
     bool layoutConfigDirty_ = false;

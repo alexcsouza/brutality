@@ -491,6 +491,72 @@ void drawIcon(ImDrawList* dl, Icon icon, ImVec2 center, float size, ImU32 col, f
             line(0.42f, -0.58f, 0.64f, -0.36f);
             line(-0.58f, 0.60f, -0.36f, 0.58f);
             break;
+        case Icon::Cut:
+            dl->AddCircle(pt(-0.50f, -0.48f), s * 0.24f, col, 14, th);
+            dl->AddCircle(pt(-0.50f, 0.48f), s * 0.24f, col, 14, th);
+            line(-0.30f, -0.30f, 0.66f, 0.56f);
+            line(-0.30f, 0.30f, 0.66f, -0.56f);
+            break;
+        case Icon::Copy:
+            dl->AddRect(pt(-0.66f, -0.66f), pt(0.24f, 0.24f), col, s * 0.12f, 0, th);
+            dl->AddRect(pt(-0.24f, -0.24f), pt(0.66f, 0.66f), col, s * 0.12f, 0, th);
+            break;
+        case Icon::Paste:
+            dl->AddRect(pt(-0.56f, -0.56f), pt(0.56f, 0.78f), col, s * 0.12f, 0, th);
+            dl->AddRectFilled(pt(-0.26f, -0.76f), pt(0.26f, -0.46f), col, s * 0.08f);
+            line(-0.30f, -0.06f, 0.30f, -0.06f);
+            line(-0.30f, 0.30f, 0.30f, 0.30f);
+            break;
+        case Icon::Preferences: {
+            dl->AddCircle(ImVec2(cx, cy), s * 0.32f, col, 20, th);
+            for (int i = 0; i < 8; ++i) {
+                const float a = static_cast<float>(i) * 3.14159265f / 4.0f;
+                const ImVec2 a0{cx + std::cos(a) * s * 0.48f, cy + std::sin(a) * s * 0.48f};
+                const ImVec2 a1{cx + std::cos(a) * s * 0.78f, cy + std::sin(a) * s * 0.78f};
+                dl->AddLine(a0, a1, col, th);
+            }
+            break;
+        }
+        case Icon::MoveLeft:
+            line(0.66f, 0.0f, -0.32f, 0.0f);
+            line(-0.32f, 0.0f, 0.08f, -0.42f);
+            line(-0.32f, 0.0f, 0.08f, 0.42f);
+            line(-0.68f, -0.52f, -0.68f, 0.52f);
+            break;
+        case Icon::MoveRight:
+            line(-0.66f, 0.0f, 0.32f, 0.0f);
+            line(0.32f, 0.0f, -0.08f, -0.42f);
+            line(0.32f, 0.0f, -0.08f, 0.42f);
+            line(0.68f, -0.52f, 0.68f, 0.52f);
+            break;
+        case Icon::PanLeft:
+            line(0.70f, 0.0f, -0.12f, 0.0f);
+            line(-0.12f, 0.0f, 0.26f, -0.40f);
+            line(-0.12f, 0.0f, 0.26f, 0.40f);
+            line(0.18f, 0.0f, -0.64f, 0.0f);
+            line(-0.64f, 0.0f, -0.26f, -0.40f);
+            line(-0.64f, 0.0f, -0.26f, 0.40f);
+            break;
+        case Icon::PanRight:
+            line(-0.70f, 0.0f, 0.12f, 0.0f);
+            line(0.12f, 0.0f, -0.26f, -0.40f);
+            line(0.12f, 0.0f, -0.26f, 0.40f);
+            line(-0.18f, 0.0f, 0.64f, 0.0f);
+            line(0.64f, 0.0f, 0.26f, -0.40f);
+            line(0.64f, 0.0f, 0.26f, 0.40f);
+            break;
+        case Icon::Keyboard:
+            dl->AddRect(pt(-0.84f, -0.52f), pt(0.84f, 0.52f), col, s * 0.12f, 0, th);
+            dl->AddCircleFilled(pt(-0.54f, -0.18f), s * 0.09f, col, 10);
+            dl->AddCircleFilled(pt(-0.24f, -0.18f), s * 0.09f, col, 10);
+            dl->AddCircleFilled(pt(0.06f, -0.18f), s * 0.09f, col, 10);
+            dl->AddCircleFilled(pt(0.36f, -0.18f), s * 0.09f, col, 10);
+            dl->AddCircleFilled(pt(0.58f, -0.18f), s * 0.09f, col, 10);
+            dl->AddCircleFilled(pt(-0.44f, 0.20f), s * 0.09f, col, 10);
+            dl->AddCircleFilled(pt(-0.14f, 0.20f), s * 0.09f, col, 10);
+            dl->AddCircleFilled(pt(0.16f, 0.20f), s * 0.09f, col, 10);
+            dl->AddCircleFilled(pt(0.48f, 0.20f), s * 0.09f, col, 10);
+            break;
         case Icon::Maximize:
             dl->AddRect(pt(-0.68f, -0.68f), pt(0.68f, 0.68f), col, s * 0.12f, 0, th);
             break;

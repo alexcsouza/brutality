@@ -12,8 +12,7 @@ and modal surfaces.
 The system SHALL render a single window with fixed header (top bar) and footer (status
 bar) regions surrounding a vertically scrollable main content region containing a left
 sequence sidebar, center editor (sequence header, step grid, pitch lane, transport bar),
-and right inspector column. The top bar SHALL include a maximize/restore button that
-toggles the SDL window between maximized and restored states. The window SHALL open at
+and right inspector column. The window SHALL open at
 up to 1500×940, clamped to fit the usable desktop area, enforce a minimum size of
 760×520 (clamped to the initial window size), and size its three columns responsively so
 the interface fits the horizontal width without horizontal scrolling. The main content
@@ -38,10 +37,6 @@ popups SHALL be centered over a dimmed background.
 - **WHEN** the window height is too small for the natural content height
 - **THEN** the fixed header and footer remain visible while the main content region scrolls vertically using its scroll bar
 
-#### Scenario: Maximize button toggles window state
-- **WHEN** the user clicks the maximize button in the top bar
-- **THEN** the SDL window maximizes, the button shows a restore icon, and a second click restores the window
-
 #### Scenario: Grid reflows when narrow
 - **WHEN** the center editor width falls below 580 pixels
 - **THEN** the 64-step grid switches from 16 columns to 8 columns
@@ -57,8 +52,7 @@ popups SHALL be centered over a dimmed background.
 ### Requirement: Top bar controls and device pill
 The menu bar SHALL show the application icon at its left edge, before the menus. The top bar below it SHALL
 show a device selector/connection pill, Connect or Disconnect button, Read button, Send
-button with a modified-sequence count badge, an Activity log button, and a maximize/restore
-window button. When disconnected, the device selector SHALL list discovered ports
+button with a modified-sequence count badge, and an Activity log button. When disconnected, the device selector SHALL list discovered ports
 with DEMO/MICROBRUTE badges, refresh ports when opened, and let the user select a port.
 When connected, the pill SHALL show the connected label, firmware version, and a
 `Demo device` indicator for the virtual device. Connect SHALL be disabled while busy or
@@ -85,8 +79,8 @@ step and note counts, a miniature pitch preview of the pattern, and a modified i
 when edits have not been sent to the device. Clicking a row SHALL select that sequence.
 Double-clicking a row name or using the rename button in the center sequence header SHALL
 start inline name editing; committing a name SHALL mark the project dirty and be undoable.
-The sidebar SHALL also show a Project File container with untitled/current filename, path,
-`SAVED`/`UNSAVED` state, Open and Save as buttons, and a Shortcuts container.
+The sidebar SHALL also show a Shortcuts container. The native window title SHALL show the
+current file name or `Untitled project`, with an asterisk while there are unsaved changes.
 
 #### Scenario: Selecting a sequence from the sidebar
 - **WHEN** the user clicks the row for Sequence 03
@@ -104,7 +98,7 @@ The sidebar SHALL also show a Project File container with untitled/current filen
 Every main panel container SHALL provide a minimize/expand chevron in its header. When
 minimized, a container SHALL collapse to a compact title bar (40 px) that hides its body
 content while preserving its state and controls when expanded. This SHALL apply to the
-Sequences, Project File, and Shortcuts containers, the center Sequence Header, Step Grid,
+Sequences and Shortcuts containers, the center Sequence Header, Step Grid,
 Pitch Lane, and Transport containers, and the Inspector, Sequence Tools, and Clock
 Settings containers. Collapsing the step grid, sequence header, or transport SHALL let the
 expanded pitch lane grow into the freed vertical space.
@@ -122,7 +116,7 @@ The system SHALL provide a dotted drag grip in every container header. Dragging 
 over another container SHALL show a horizontal docking indicator above or below the
 target container (based on whether the pointer is in the top or bottom half) and on drop
 SHALL insert the dragged container at that position, shifting intervening containers.
-Side containers (Sequences, Project File, Shortcuts, Inspector, Sequence Tools, Clock
+Side containers (Sequences, Shortcuts, Inspector, Sequence Tools, Clock
 Settings) SHALL dock vertically within a column or across the left and right columns, with
 at least one container remaining in each side column. Center containers (Sequence Header,
 Step Grid, Pitch Lane, Transport) SHALL dock vertically only and SHALL reject drops from
