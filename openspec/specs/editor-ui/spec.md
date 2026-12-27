@@ -203,6 +203,54 @@ available audio.
 - **WHEN** the user presses the `+1` stepper on a selected note
 - **THEN** the selected note rises by one semitone (clamped to 1–126) and is marked modified
 
+### Requirement: MIDI input step entry
+The inspector SHALL provide a MIDI In toggle that arms step entry from the connected
+MicroBrute's USB/MIDI keyboard input. It SHALL be available only when a real MicroBrute is
+connected and no operation is busy, SHALL be disarmed on disconnect, and SHALL explain why
+it is unavailable for the virtual demo device or disconnected state. While armed, each
+incoming Note On message (channel 1–16, velocity > 0; Note On with velocity 0 is treated
+as Note Off and ignored) SHALL clamp its pitch to the legal 1–126 sequence range, write
+that note to the currently selected step with a new undo entry, and advance the step
+cursor to the next step. Writing beyond the current sequence length SHALL extend the
+sequence, and the advanced cursor beyond the end SHALL be visible as a selected next-step
+tile. Non-Note-On messages and incoming MIDI while busy or while a modal is open SHALL be
+ignored.
+
+#### Scenario: Playing a note fills the selected step
+- **WHEN** MIDI In is armed, step 3 is selected, and note C4 is played on the MicroBrute
+- **THEN** step 3 becomes MIDI note 60 and the selection advances to step 4
+
+#### Scenario: Playing notes extends an empty sequence
+- **WHEN** MIDI In is armed on an empty sequence and C4 then E4 are played
+- **THEN** the sequence contains C4 at step 1 and E4 at step 2 with the next-step cursor at step 3
+
+#### Scenario: MIDI input is disarmed on disconnect
+- **WHEN** MIDI In is armed and the user disconnects from the MicroBrute
+- **THEN** MIDI In turns off and later incoming notes do not edit the sequence
+
+### Requirement: QWERTY keyboard step entry
+The inspector SHALL provide a **Keys In** toggle that arms step entry from the computer
+keyboard. When armed, the piano-style layout `A W S E D F T G Y H U J K O L P ;` SHALL map
+to semitones 0 through 16 above the current keyboard octave base (default C4 = MIDI 60),
+clamped to the legal 1–126 range. Each mapped key press SHALL write the note to the
+selected step with a new undo entry and advance the step cursor, extending the sequence
+when past its end. `[` and `]` SHALL shift the keyboard base down/up by an octave within a
+bounded range. Keyboard note input SHALL be ignored while a text field is active, while a
+modal is open, while renaming a sequence, while a MIDI operation is busy, or when Ctrl, Alt,
+or Super is held; existing non-modifier shortcuts SHALL continue to work.
+
+#### Scenario: QWERTY key fills the selected step
+- **WHEN** Keys In is armed at the default C4 octave, step 1 is selected, and `A` is pressed
+- **THEN** step 1 becomes MIDI note 60 and the selection advances to step 2
+
+#### Scenario: QWERTY octave shifts
+- **WHEN** Keys In is armed and the user presses `]` then `A`
+- **THEN** the keyboard base moves to C5 and the note written is MIDI 72
+
+#### Scenario: Typing in a text field is not captured
+- **WHEN** Keys In is armed and a sequence rename text field is active
+- **THEN** typing letters edits the name rather than writing sequence notes
+
 ### Requirement: Sequence tools
 The inspector SHALL provide sequence-level tools: length 8/16/32/64 segmented control,
 transpose-all buttons (−12, −1, +1, +12), Reverse, Rotate (left), and Clear sequence.

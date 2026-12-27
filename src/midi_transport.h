@@ -35,6 +35,8 @@ public:
     // Sends a short channel MIDI message (status + 1-2 data bytes, no F0/F7).
     virtual bool sendMidi(const std::vector<uint8_t>& message) = 0;
     virtual bool receiveSysex(std::vector<uint8_t>& wire, int timeoutMs) = 0;
+    // Receives a short channel MIDI message (note on/off, CC, ...), no SysEx framing.
+    virtual bool receiveMidi(std::vector<uint8_t>& message, int timeoutMs) = 0;
     virtual std::string description() const = 0;
 };
 
@@ -53,6 +55,8 @@ std::unique_ptr<MidiTransport> makeMockTransport();
 void resetMockDevice();
 // Returns and clears the short MIDI messages received by the virtual device (primarily for tests).
 std::vector<std::vector<uint8_t>> takeMockMidiMessages();
+// Injects a short MIDI input message as if played on the virtual device (primarily for tests).
+void mockSendMidiInput(const std::vector<uint8_t>& message);
 
 // Chooses the transport implementation from the port id prefix.
 std::unique_ptr<MidiTransport> makeTransport(const std::string& portId);

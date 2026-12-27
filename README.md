@@ -50,6 +50,14 @@ MicroBrute so you can try everything without hardware attached.
   send the edited sequence as live MIDI notes over USB/MIDI to the connected MicroBrute.
   The same tempo, step length, gate length, loop, and audition controls apply, and nothing
   is written to or saved in the device's internal sequence memory.
+- **MIDI input step entry** — arm **MIDI In** in the inspector and play notes on the
+  connected MicroBrute: each Note On writes that pitch to the selected step, extends the
+  sequence when past the current end, and advances to the next step. Each note is undoable;
+  disarm MIDI In to return to normal editing.
+- **QWERTY keyboard step entry** — arm **Keys In** in the inspector to enter notes from
+  the computer keyboard with a piano layout (`A W S E D F T G Y H U J K O L P ;` from C4
+  upward). Each key writes the note to the selected step and advances; `[` and `]` shift
+  the keyboard octave. Text fields and Ctrl/Alt shortcuts keep priority while armed.
 - **Files** — open and save `.mbseq` files, drag-and-drop a file onto the window, and a
   built-in file browser with folder navigation. Unsaved changes are flagged per sequence and
   globally; closing, reading, or opening over a dirty document asks first.
@@ -98,7 +106,7 @@ ctest --test-dir build --output-on-failure
 
 The core test suite covers the data model, `.mbseq` parser/serializer, SysEx frame
 encode/decode, parameter messages, live MIDI output, engine read/write flows, and the mock
-device — 183 checks, no GUI or hardware required.
+device — 188 checks, no GUI or hardware required.
 
 ### Install
 

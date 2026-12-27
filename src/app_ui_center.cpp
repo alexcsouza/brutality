@@ -252,8 +252,10 @@ void App::renderCenter(float x, float y, float width, float height) {
                     numCol = withAlpha(color::TextDim, 0.9f);
                 } else {
                     bg = withAlpha(color::Inset, 0.55f);
-                    border = hovered && canEdit() ? color::BorderStrong : withAlpha(color::BorderSoft, 0.6f);
-                    numCol = withAlpha(color::TextMuted, 0.65f);
+                    border = nowSelected ? color::Accent
+                                         : (hovered && canEdit() ? color::BorderStrong
+                                                                 : withAlpha(color::BorderSoft, 0.6f));
+                    numCol = nowSelected ? color::AccentText : withAlpha(color::TextMuted, 0.65f);
                 }
                 if (nowSelected) borderThick = 2.0f;
 

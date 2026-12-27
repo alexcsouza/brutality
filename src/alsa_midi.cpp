@@ -94,6 +94,7 @@ public:
         dstClient_ = -1;
         dstPort_ = -1;
         rxQueue_.clear();
+        midiRxQueue_.clear();
         description_.clear();
     }
 
@@ -201,6 +202,41 @@ public:
         }
     }
 
+    bool receiveMidi(std::vector<uint8_t>& message, int timeoutMs) override {
+        if (seq_ == nullptr) return false;
+        using Clock = std::chrono::steady_clock;
+        const bool infinite = timeoutMs < 0;
+        const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(std::max(0, timeoutMs));
+
+        for (;;) {
+            drainEvents();
+            if (!midiRxQueue_.empty()) {
+                message = std::move(midiRxQueue_.front());
+                midiRxQueue_.pop_front();
+                return true;
+            }
+            if (!infinite && Clock::now() >= deadline) return false;
+            int waitMs = -1;
+            if (!infinite) {
+                auto remaining =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
+                waitMs = static_cast<int>(std::max<long long>(0, remaining));
+            }
+            if (waitMs == 0) return false;
+            pollfd pfds[4]{};
+            const int count = snd_seq_poll_descriptors(seq_, pfds, 4, POLLIN);
+            if (count <= 0) {
+                if (waitMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(std::min(waitMs, 5)));
+                continue;
+            }
+            int pr = poll(pfds, static_cast<nfds_t>(count), waitMs);
+            if (pr < 0) {
+                if (errno == EINTR) continue;
+                return false;
+            }
+        }
+    }
+
 private:
     bool outputDirect(snd_seq_event_t* ev) {
         // Deliver immediately instead of enqueueing on a scheduled queue. Without
@@ -225,8 +261,8 @@ private:
         }
     }
 
-    // Reads every queued sequencer event into rxQueue_. Returns true if at least
-    // one SysEx message is available.
+    // Reads every queued sequencer event into rxQueue_ / midiRxQueue_. Returns
+    // true if at least one SysEx message is available.
     bool drainEvents() {
         bool gotSysex = false;
         for (;;) {
@@ -240,6 +276,47 @@ private:
                     rxQueue_.emplace_back(bytes, bytes + len);
                     gotSysex = true;
                 }
+                continue;
+            }
+            if (ev->type == SND_SEQ_EVENT_NOTEON || ev->type == SND_SEQ_EVENT_NOTEOFF ||
+                ev->type == SND_SEQ_EVENT_KEYPRESS || ev->type == SND_SEQ_EVENT_CONTROLLER ||
+                ev->type == SND_SEQ_EVENT_PGMCHANGE || ev->type == SND_SEQ_EVENT_CHANPRESS) {
+                const uint8_t channel = static_cast<uint8_t>(ev->data.note.channel & 0x0F);
+                uint8_t status = 0;
+                std::vector<uint8_t> msg;
+                switch (ev->type) {
+                    case SND_SEQ_EVENT_NOTEON:
+                        status = static_cast<uint8_t>(0x90 | channel);
+                        msg = {status, static_cast<uint8_t>(ev->data.note.note & 0x7F),
+                               static_cast<uint8_t>(ev->data.note.velocity & 0x7F)};
+                        break;
+                    case SND_SEQ_EVENT_NOTEOFF:
+                        status = static_cast<uint8_t>(0x80 | channel);
+                        msg = {status, static_cast<uint8_t>(ev->data.note.note & 0x7F),
+                               static_cast<uint8_t>(ev->data.note.velocity & 0x7F)};
+                        break;
+                    case SND_SEQ_EVENT_KEYPRESS:
+                        status = static_cast<uint8_t>(0xA0 | channel);
+                        msg = {status, static_cast<uint8_t>(ev->data.note.note & 0x7F),
+                               static_cast<uint8_t>(ev->data.note.velocity & 0x7F)};
+                        break;
+                    case SND_SEQ_EVENT_CONTROLLER:
+                        status = static_cast<uint8_t>(0xB0 | channel);
+                        msg = {status, static_cast<uint8_t>(ev->data.control.param & 0x7F),
+                               static_cast<uint8_t>(ev->data.control.value & 0x7F)};
+                        break;
+                    case SND_SEQ_EVENT_PGMCHANGE:
+                        status = static_cast<uint8_t>(0xC0 | channel);
+                        msg = {status, static_cast<uint8_t>(ev->data.control.value & 0x7F)};
+                        break;
+                    case SND_SEQ_EVENT_CHANPRESS:
+                        status = static_cast<uint8_t>(0xD0 | channel);
+                        msg = {status, static_cast<uint8_t>(ev->data.control.value & 0x7F)};
+                        break;
+                    default:
+                        break;
+                }
+                if (!msg.empty()) midiRxQueue_.push_back(std::move(msg));
             }
             // Other events (clock, active sensing, ...) are intentionally ignored.
         }
@@ -254,6 +331,7 @@ private:
     std::string portName_;
     std::string description_;
     std::deque<std::vector<uint8_t>> rxQueue_;
+    std::deque<std::vector<uint8_t>> midiRxQueue_;
 };
 
 }  // namespace

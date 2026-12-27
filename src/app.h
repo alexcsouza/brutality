@@ -126,6 +126,10 @@ private:
     void beginRenameSequence(int slot);
     void commitRenameSequence();
     void cancelRenameSequence();
+    void setMidiInputEnabled(bool enabled);
+    void handleIncomingMidi(const std::vector<uint8_t>& message);
+    void setKeyboardInputEnabled(bool enabled);
+    void handleKeyboardInput();
     bool isPanelMinimized(const char* id) const;
     void togglePanelMinimized(const char* id);
     void panelDragHandle(const std::string& id, float x, float y);
@@ -293,6 +297,9 @@ private:
     bool synthNoteActive_ = false;
     uint8_t synthActiveNote_ = 0;
     uint64_t synthNoteOffAtMs_ = 0;
+    bool midiInputEnabled_ = false;
+    bool keyboardInputEnabled_ = false;
+    int keyboardOctaveOffset_ = 0;
     int bpm_ = 110;
     bool loop_ = true;
 };

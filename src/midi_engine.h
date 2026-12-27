@@ -81,6 +81,8 @@ public:
     uint64_t enqueue(Command command);
     // Queues a short channel MIDI message (e.g. note on/off) for immediate sending.
     bool sendMidiMessage(std::vector<uint8_t> message);
+    // Pops one received short channel MIDI message (e.g. note played on the device), if any.
+    bool pollMidiInput(std::vector<uint8_t>& message);
     // Pops one completed operation, if any.
     bool pollResult(OpResult& result);
     // Requests cancellation of the currently running operation.
@@ -123,6 +125,9 @@ private:
 
     mutable std::mutex resultMutex_;
     std::deque<OpResult> results_;
+
+    mutable std::mutex inputMutex_;
+    std::deque<std::vector<uint8_t>> inputQueue_;
 
     mutable std::mutex progressMutex_;
     ProgressInfo progress_;

@@ -428,6 +428,7 @@ void App::handleResult(OpResult& result) {
             firmware_.clear();
             settingsKnown_ = false;
             playbackOutput_ = PlaybackOutput::Preview;
+            midiInputEnabled_ = false;
             statusIsError_ = false;
             statusMessage_ = "Disconnected";
             toast("Disconnected from the MicroBrute.", LogLevel::Info, 2400);
@@ -1073,6 +1074,106 @@ void App::commitRenameSequence() {
 void App::cancelRenameSequence() {
     renamingSlot_ = -1;
     renameFocusRequested_ = false;
+}
+
+void App::setMidiInputEnabled(bool enabled) {
+    if (enabled) {
+        if (!connected_) {
+            toast("Connect a MicroBrute to use its MIDI notes for step input.", LogLevel::Error, 3200);
+            return;
+        }
+        if (isDemoConnected()) {
+            toast("The virtual demo device cannot send MIDI input. Connect a real MicroBrute.", LogLevel::Info, 3600);
+            return;
+        }
+        if (!canEdit()) {
+            toast("Please wait for the current MIDI operation to finish.", LogLevel::Info, 2400);
+            return;
+        }
+    }
+    if (midiInputEnabled_ == enabled) return;
+    midiInputEnabled_ = enabled;
+    statusIsError_ = false;
+    if (enabled) {
+        statusMessage_ = "MIDI input armed: play notes on the MicroBrute to fill steps";
+        toast("MIDI input armed. Play notes on the MicroBrute to set each step and advance.", LogLevel::Info, 3400);
+    } else {
+        statusMessage_ = "MIDI input off";
+    }
+}
+
+void App::handleIncomingMidi(const std::vector<uint8_t>& message) {
+    if (!midiInputEnabled_ || !connected_ || isDemoConnected()) return;
+    if (!canEdit() || modalOpen()) return;
+    if (message.size() < 3) return;
+    const uint8_t kind = message[0] & 0xF0;
+    if (kind != 0x90) return;  // Note On only
+    const uint8_t velocity = message[2] & 0x7F;
+    if (velocity == 0) return;  // Note On with velocity 0 is a Note Off
+    const int rawNote = static_cast<int>(message[1] & 0x7F);
+    const uint8_t note = static_cast<uint8_t>(
+        std::clamp(rawNote, static_cast<int>(kMinNote), static_cast<int>(kMaxNote)));
+    const int slot = selectedSlot_;
+    const int step = std::clamp(selectedStep_, 0, kMaxSteps - 1);
+    const int nextStep = std::min(kMaxSteps - 1, step + 1);
+    writeStepNote(slot, step, note, true);
+    selectedStep_ = nextStep;
+}
+
+void App::setKeyboardInputEnabled(bool enabled) {
+    if (enabled && !canEdit()) {
+        toast("Please wait for the current MIDI operation to finish.", LogLevel::Info, 2400);
+        return;
+    }
+    if (keyboardInputEnabled_ == enabled) return;
+    keyboardInputEnabled_ = enabled;
+    statusIsError_ = false;
+    if (enabled) {
+        statusMessage_ = "Keyboard input armed: A W S E D F T G Y H U J K O L P ;  ([] octave)";
+        toast("Keyboard input armed. Play A W S E D F T G Y H U J K O L P ; — press [ / ] to shift octave.",
+              LogLevel::Info, 4200);
+    } else {
+        statusMessage_ = "Keyboard input off";
+    }
+}
+
+void App::handleKeyboardInput() {
+    if (!keyboardInputEnabled_) return;
+    if (modalOpen()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    if (io.WantTextInput || io.KeyCtrl || io.KeyAlt || io.KeySuper) return;
+    if (!canEdit() || renamingSlot_ >= 0) return;
+
+    const int baseMidi = 60 + keyboardOctaveOffset_ * 12;
+    struct KeyNote {
+        ImGuiKey key;
+        int semitone;
+    };
+    static const KeyNote kLayout[] = {
+        {ImGuiKey_A, 0},  {ImGuiKey_W, 1},  {ImGuiKey_S, 2},  {ImGuiKey_E, 3},  {ImGuiKey_D, 4},
+        {ImGuiKey_F, 5},  {ImGuiKey_T, 6},  {ImGuiKey_G, 7},  {ImGuiKey_Y, 8},  {ImGuiKey_H, 9},
+        {ImGuiKey_U, 10}, {ImGuiKey_J, 11}, {ImGuiKey_K, 12}, {ImGuiKey_O, 13}, {ImGuiKey_L, 14},
+        {ImGuiKey_P, 15}, {ImGuiKey_Semicolon, 16},
+    };
+    if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket, false) && keyboardOctaveOffset_ > -3) {
+        --keyboardOctaveOffset_;
+        statusMessage_ = "Keyboard octave: " + noteName(60 + keyboardOctaveOffset_ * 12);
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_RightBracket, false) && keyboardOctaveOffset_ < 3) {
+        ++keyboardOctaveOffset_;
+        statusMessage_ = "Keyboard octave: " + noteName(60 + keyboardOctaveOffset_ * 12);
+    }
+
+    for (const KeyNote& entry : kLayout) {
+        if (!ImGui::IsKeyPressed(entry.key, false)) continue;
+        const uint8_t note = static_cast<uint8_t>(
+            std::clamp(baseMidi + entry.semitone, static_cast<int>(kMinNote), static_cast<int>(kMaxNote)));
+        const int slot = selectedSlot_;
+        const int step = std::clamp(selectedStep_, 0, kMaxSteps - 1);
+        const int nextStep = std::min(kMaxSteps - 1, step + 1);
+        writeStepNote(slot, step, note, true);
+        selectedStep_ = nextStep;
+    }
 }
 
 bool App::isPanelMinimized(const char* id) const {

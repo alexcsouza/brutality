@@ -68,6 +68,9 @@ void App::renderFrame() {
     OpResult result;
     while (engine_.pollResult(result)) handleResult(result);
 
+    std::vector<uint8_t> midiInput;
+    while (engine_.pollMidiInput(midiInput)) handleIncomingMidi(midiInput);
+
     panelDropRects_.clear();
 
     if (!droppedFiles_.empty() && !isBusy() && !modalOpen()) {
@@ -80,6 +83,7 @@ void App::renderFrame() {
     updatePlayback();
 
     handleShortcuts();
+    handleKeyboardInput();
 
     const uint64_t now = nowMs();
     toasts_.erase(std::remove_if(toasts_.begin(), toasts_.end(),

@@ -352,6 +352,22 @@ void testLiveMidiOutput() {
         CHECK(captured[2] == std::vector<uint8_t>({0xB0, 123, 0}));
     }
 
+    // Incoming MIDI notes (played on the device) are forwarded to the UI queue.
+    mockSendMidiInput({0x90, 64, 110});
+    mockSendMidiInput({0x80, 64, 0});
+    std::vector<std::vector<uint8_t>> inputs;
+    const auto inputDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
+    while (inputs.size() < 2 && std::chrono::steady_clock::now() < inputDeadline) {
+        std::vector<uint8_t> message;
+        while (h.engine.pollMidiInput(message)) inputs.push_back(message);
+        if (inputs.size() < 2) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK_EQ(inputs.size(), static_cast<size_t>(2));
+    if (inputs.size() >= 2) {
+        CHECK(inputs[0] == std::vector<uint8_t>({0x90, 64, 110}));
+        CHECK(inputs[1] == std::vector<uint8_t>({0x80, 64, 0}));
+    }
+
     auto transport = makeMockTransport();
     std::string err;
     CHECK(transport->open(kDemoPortId, err));
@@ -361,6 +377,10 @@ void testLiveMidiOutput() {
     auto direct = takeMockMidiMessages();
     CHECK_EQ(direct.size(), static_cast<size_t>(1));
     if (!direct.empty()) CHECK(direct[0] == std::vector<uint8_t>({0x90, 64, 127}));
+    mockSendMidiInput({0x90, 67, 100});
+    std::vector<uint8_t> received;
+    CHECK(transport->receiveMidi(received, 200));
+    CHECK(received == std::vector<uint8_t>({0x90, 67, 100}));
     transport->close();
     CHECK(!transport->sendMidi({0x80, 64, 0}));
 }

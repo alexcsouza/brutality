@@ -28,6 +28,7 @@ struct MockDevice {
     std::string firmware = "1.0.3.2";
     bool initialized = false;
     std::vector<std::vector<uint8_t>> midiMessages;
+    std::deque<std::vector<uint8_t>> hostMidiIn;
 };
 
 MockDevice& mockDevice() {
@@ -183,6 +184,28 @@ public:
         }
     }
 
+    bool receiveMidi(std::vector<uint8_t>& message, int timeoutMs) override {
+        if (!open_) return false;
+        using Clock = std::chrono::steady_clock;
+        const auto deadline = Clock::now() + std::chrono::milliseconds(std::max(0, timeoutMs));
+        for (;;) {
+            {
+                std::lock_guard<std::mutex> lock(mockDevice().mutex);
+                if (!mockDevice().hostMidiIn.empty()) {
+                    message = std::move(mockDevice().hostMidiIn.front());
+                    mockDevice().hostMidiIn.pop_front();
+                    return true;
+                }
+            }
+            if (timeoutMs >= 0) {
+                if (Clock::now() >= deadline) return false;
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            } else {
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        }
+    }
+
 private:
     struct PendingReply {
         std::chrono::steady_clock::time_point due;
@@ -262,6 +285,7 @@ void resetMockDevice() {
     mockDevice().settings = DeviceSettings{16, 2, 0, true};
     mockDevice().initialized = false;
     mockDevice().midiMessages.clear();
+    mockDevice().hostMidiIn.clear();
 }
 
 std::vector<std::vector<uint8_t>> takeMockMidiMessages() {
@@ -269,6 +293,12 @@ std::vector<std::vector<uint8_t>> takeMockMidiMessages() {
     std::vector<std::vector<uint8_t>> out;
     out.swap(mockDevice().midiMessages);
     return out;
+}
+
+void mockSendMidiInput(const std::vector<uint8_t>& message) {
+    if (message.size() < 2 || message.size() > 3 || message[0] < 0x80 || message[0] >= 0xF0) return;
+    std::lock_guard<std::mutex> lock(mockDevice().mutex);
+    mockDevice().hostMidiIn.push_back(message);
 }
 
 }  // namespace mb

@@ -11,7 +11,8 @@ transport selection, and the built-in virtual MicroBrute used for demo mode and 
 The system SHALL define a full-duplex `MidiTransport` interface whose SysEx messages include
 leading `F0` and trailing `F7` bytes, with operations to open a port by ID, close, check
 open state, send SysEx, send a short channel MIDI message (status plus 1–2 data bytes, no
-SysEx framing), receive SysEx with a timeout, and report a human-readable description.
+SysEx framing), receive SysEx with a timeout, receive short channel MIDI input messages
+with a timeout, and report a human-readable description.
 
 #### Scenario: Demo transport reports open state
 - **WHEN** a mock transport is opened with a `demo:` port ID and later closed
@@ -43,8 +44,11 @@ open errors. SysEx sending SHALL reject payloads smaller than 2 bytes or larger 
 bytes; short channel MIDI sending SHALL map note on/off, poly/channel pressure, control
 change, program change, and pitch bend messages to direct ALSA sequencer events on a
 source/destination pair. Sending SHALL deliver events directly and retry briefly (up to
-250 ms) when the kernel reports `EAGAIN`. Receiving SHALL return only queued SysEx
-events, ignore other event types, and honor finite or infinite timeouts.
+250 ms) when the kernel reports `EAGAIN`. SysEx receiving SHALL return only queued SysEx
+events while short-MIDI receiving SHALL convert incoming note on/off, key pressure,
+control change, program change, and channel pressure events back into channel MIDI
+messages; other event types SHALL be ignored, and both receivers SHALL honor finite or
+infinite timeouts.
 
 #### Scenario: Invalid ALSA port ID fails to open
 - **WHEN** a transport is opened with `invalid:port`
@@ -136,8 +140,9 @@ The virtual device SHALL answer parameter get requests using the same shifted-pa
 encoding as the real device and SHALL apply parameter set values only when valid:
 step length in {4, 8, 16, 32}, gate length in 1–3, and sync in 0–2. Invalid values and
 unknown parameters SHALL be ignored. Malformed or foreign SysEx SHALL be ignored without
-failing the transport, and valid short channel MIDI messages sent to the virtual device
-SHALL be accepted and recorded for diagnostics/tests.
+failing the transport, valid short channel MIDI messages sent to the virtual device SHALL
+be accepted and recorded for diagnostics/tests, and test-injected short MIDI input
+messages SHALL be deliverable through the transport's MIDI receive path.
 
 #### Scenario: Valid setting is stored
 - **WHEN** parameter `0x38` is set to 32 and then requested

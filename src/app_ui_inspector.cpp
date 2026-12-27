@@ -46,14 +46,18 @@ void App::renderInspectorContainer(const std::string& id, float width, const cha
     if (id == "inspector.step") {
         {
             const bool minimized = isPanelMinimized("inspector.step");
-            const float panelH = minimized ? 40.0f : 248.0f;
+            const float panelH = minimized ? 40.0f : 328.0f;
             PanelScope ps = beginPanel(ImVec2(w, panelH));
             ImDrawList* dl = ps.dl;
             const ImVec2 p = ps.p;
             registerPanelSurface(id, column, p.x, p.y, ps.s.x, ps.s.y);
 
             drawSpaced(dl, ImVec2(p.x + 14.0f, p.y + 14.0f), color::TextDim, "INSPECTOR", fonts.smallMed, 1.4f);
-            std::string rightText = seq.empty() ? "NO STEPS" : "STEP " + pad2(selectedStep_ + 1) + " OF " + pad2(seq.length);
+            std::string rightText =
+                seq.empty() ? "NO STEPS"
+                            : (selectedStep_ >= seq.length
+                                   ? "NEXT STEP " + pad2(selectedStep_ + 1)
+                                   : "STEP " + pad2(selectedStep_ + 1) + " OF " + pad2(seq.length));
             drawTextRight(dl, p.x + w - 70.0f, p.y + 15.0f, color::TextMuted, rightText, fonts.monoSmall);
             panelDragHandle(id, p.x + w - 64.0f, p.y + 8.0f);
             if (panelMinimizeButton("inspector.step.min", ImVec2(p.x + w - 36.0f, p.y + 8.0f), minimized)) {
@@ -144,6 +148,49 @@ void App::renderInspectorContainer(const std::string& id, float width, const cha
                                                                         : "Hear the selected note (Enter)";
                 ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 200.0f));
                 if (button("insp.audition", "Audition note", ImVec2(w - 28.0f, 32.0f), opts)) auditionSelectedNote();
+            }
+
+            // MIDI input from the MicroBrute keyboard updates the selected step.
+            {
+                const bool midiInAvailable = connected_ && !isDemoConnected() && canEdit();
+                ButtonOptions midiIn;
+                midiIn.variant = ButtonVariant::Secondary;
+                midiIn.icon = Icon::Note;
+                midiIn.iconSize = 15.0f;
+                midiIn.enabled = midiInputEnabled_ || midiInAvailable;
+                midiIn.selected = midiInputEnabled_;
+                midiIn.tooltip =
+                    midiInputEnabled_
+                        ? "MIDI input armed: notes played on the MicroBrute set the selected step and advance. Click to disarm."
+                        : (connected_ && !isDemoConnected()
+                               ? "Arm MIDI input: play notes on the MicroBrute to set the selected step and advance."
+                               : (isDemoConnected()
+                                      ? "The virtual demo device cannot send MIDI input. Connect a real MicroBrute."
+                                      : "Connect a MicroBrute to use its MIDI notes for step input."));
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 238.0f));
+                if (button("insp.midi_in", midiInputEnabled_ ? "MIDI In: ON" : "MIDI In: OFF",
+                           ImVec2(w - 28.0f, 32.0f), midiIn)) {
+                    setMidiInputEnabled(!midiInputEnabled_);
+                }
+            }
+
+            // QWERTY keyboard step entry.
+            {
+                ButtonOptions keyIn;
+                keyIn.variant = ButtonVariant::Secondary;
+                keyIn.icon = Icon::Edit;
+                keyIn.iconSize = 15.0f;
+                keyIn.enabled = keyboardInputEnabled_ || canEdit();
+                keyIn.selected = keyboardInputEnabled_;
+                keyIn.tooltip =
+                    keyboardInputEnabled_
+                        ? "Keyboard input armed: A W S E D F T G Y H U J K O L P ; write notes to steps. [ / ] shift octave. Click to disarm."
+                        : "Arm keyboard input: A W S E D F T G Y H U J K O L P ; write notes to the selected step and advance. [ / ] shift octave.";
+                ImGui::SetCursorScreenPos(ImVec2(p.x + 14.0f, p.y + 276.0f));
+                if (button("insp.keyboard_in", keyboardInputEnabled_ ? "Keys In: ON" : "Keys In: OFF",
+                           ImVec2(w - 28.0f, 32.0f), keyIn)) {
+                    setKeyboardInputEnabled(!keyboardInputEnabled_);
+                }
             }
             }
             endPanel(ps);

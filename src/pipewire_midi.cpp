@@ -385,9 +385,12 @@ public:
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
             rxQueue_.clear();
+            midiRxQueue_.clear();
             txQueue_.clear();
             rxAccum_.clear();
             rxInSysex_ = false;
+            midiStatus_ = 0;
+            midiMessage_.clear();
         }
         filterError_.store(false, std::memory_order_relaxed);
         error_.clear();
@@ -433,9 +436,12 @@ public:
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
             rxQueue_.clear();
+            midiRxQueue_.clear();
             txQueue_.clear();
             rxAccum_.clear();
             rxInSysex_ = false;
+            midiStatus_ = 0;
+            midiMessage_.clear();
         }
     }
 
@@ -467,6 +473,31 @@ public:
             if (!rxQueue_.empty()) {
                 wire = std::move(rxQueue_.front());
                 rxQueue_.pop_front();
+                return true;
+            }
+            if (!isOpen()) return false;
+            if (!infinite) {
+                const auto now = Clock::now();
+                if (now >= deadline) return false;
+                const auto remaining =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+                queueCv_.wait_for(lock, std::chrono::milliseconds(std::max<long long>(1, remaining)));
+            } else {
+                queueCv_.wait_for(lock, std::chrono::milliseconds(20));
+            }
+        }
+    }
+
+    bool receiveMidi(std::vector<uint8_t>& message, int timeoutMs) override {
+        if (!isOpen()) return false;
+        using Clock = std::chrono::steady_clock;
+        const bool infinite = timeoutMs < 0;
+        const auto deadline = Clock::now() + std::chrono::milliseconds(std::max(0, timeoutMs));
+        std::unique_lock<std::mutex> lock(queueMutex_);
+        for (;;) {
+            if (!midiRxQueue_.empty()) {
+                message = std::move(midiRxQueue_.front());
+                midiRxQueue_.pop_front();
                 return true;
             }
             if (!isOpen()) return false;
@@ -568,6 +599,8 @@ private:
             const uint8_t byte = data[i];
             if (byte == 0xF0) {
                 rxInSysex_ = true;
+                midiStatus_ = 0;
+                midiMessage_.clear();
                 rxAccum_.clear();
                 rxAccum_.push_back(byte);
             } else if (rxInSysex_) {
@@ -583,6 +616,34 @@ private:
                 } else if (rxAccum_.size() > 4096) {
                     rxInSysex_ = false;
                     rxAccum_.clear();
+                }
+            } else if (byte >= 0xF8) {
+                // Real-time status byte; ignore without disturbing running status.
+            } else if (byte >= 0x80) {
+                if (byte < 0xF0) {
+                    midiStatus_ = byte;
+                    midiMessage_.clear();
+                    midiMessage_.push_back(byte);
+                    const uint8_t kind = byte & 0xF0;
+                    if (kind == 0xC0 || kind == 0xD0) {
+                        // Two-byte channel messages complete after one data byte.
+                    }
+                } else {
+                    midiStatus_ = 0;
+                    midiMessage_.clear();
+                }
+            } else if (midiStatus_ != 0) {
+                midiMessage_.push_back(byte);
+                const uint8_t kind = midiStatus_ & 0xF0;
+                const size_t expected = (kind == 0xC0 || kind == 0xD0) ? 2 : 3;
+                if (midiMessage_.size() >= expected) {
+                    {
+                        std::lock_guard<std::mutex> lock(queueMutex_);
+                        midiRxQueue_.push_back(midiMessage_);
+                        queueCv_.notify_all();
+                    }
+                    midiMessage_.clear();
+                    midiMessage_.push_back(midiStatus_);
                 }
             }
         }
@@ -649,7 +710,16 @@ private:
                     break;
             }
             if (index + messageWords > wordCount) break;
-            if (messageType == 0x3) {
+            if (messageType == 0x2) {
+                // MIDI 1.0 Channel Voice UMP packet.
+                const uint8_t status = static_cast<uint8_t>(((word0 >> 20) & 0x0F) << 4);
+                const uint8_t channel = static_cast<uint8_t>((word0 >> 16) & 0x0F);
+                const uint8_t data1 = static_cast<uint8_t>((word0 >> 8) & 0x7F);
+                const uint8_t data2 = static_cast<uint8_t>(word0 & 0x7F);
+                uint8_t bytes[3] = {static_cast<uint8_t>(status | channel), data1, data2};
+                const size_t count = (status == 0xC0 || status == 0xD0) ? 2 : 3;
+                feedIncoming(bytes, count);
+            } else if (messageType == 0x3) {
                 const uint32_t status = (word0 >> 20) & 0x0f;
                 uint32_t byteCount = (word0 >> 16) & 0x0f;
                 if (byteCount > 6) byteCount = 6;
@@ -818,9 +888,12 @@ private:
     std::mutex queueMutex_;
     std::condition_variable queueCv_;
     std::deque<std::vector<uint8_t>> rxQueue_;
+    std::deque<std::vector<uint8_t>> midiRxQueue_;
     std::deque<std::vector<uint8_t>> txQueue_;
     std::vector<uint8_t> rxAccum_;
     bool rxInSysex_ = false;
+    uint8_t midiStatus_ = 0;
+    std::vector<uint8_t> midiMessage_;
 
     std::string clientName_;
     std::string portName_;
@@ -934,6 +1007,7 @@ public:
     bool sendSysex(const std::vector<uint8_t>&) override { return false; }
     bool sendMidi(const std::vector<uint8_t>&) override { return false; }
     bool receiveSysex(std::vector<uint8_t>&, int) override { return false; }
+    bool receiveMidi(std::vector<uint8_t>&, int) override { return false; }
     std::string description() const override { return "PipeWire (unavailable)"; }
 };
 
