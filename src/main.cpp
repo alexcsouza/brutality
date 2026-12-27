@@ -1,4 +1,4 @@
-// BruteSeq — MicroBrute sequence editor. Application entry point.
+// Brutality — MicroBrute sequence editor. Application entry point.
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 
@@ -25,7 +25,7 @@ constexpr int kMinHeight = 520;
 
 void printUsage(const char* argv0) {
     std::printf(
-        "BruteSeq %s - Arturia MicroBrute sequence editor\n"
+        "Brutality %s - Arturia MicroBrute sequence editor\n"
         "\n"
         "Usage: %s [options] [file.mbseq]\n"
         "\n"
@@ -49,11 +49,11 @@ void printUsage(const char* argv0) {
         "  Ctrl+Z / Ctrl+Y     Undo / redo\n"
         "  Ctrl+O / Ctrl+S     Open / save .mbseq file (Ctrl+Shift+S = save as)\n"
         "  Ctrl+R              Read all sequences and settings from the device\n",
-        BRUTESEQ_VERSION, argv0);
+        BTY_VERSION, argv0);
 }
 
 void printVersion() {
-    std::printf("BruteSeq %s\n", BRUTESEQ_VERSION);
+    std::printf("Brutality %s\n", BTY_VERSION);
 }
 
 // Builds a small application icon (accent rounded square with four step bars).
@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
     SDL_SetMainReady();
 
     mb::App::Options options;
-    const char* backendEnv = std::getenv("BRUTESEQ_MIDI_BACKEND");
+    const char* backendEnv = std::getenv("BTY_MIDI_BACKEND");
     if (backendEnv != nullptr && backendEnv[0] != '\0') {
         const std::string envBackend = backendEnv;
         if (envBackend == "pipewire" || envBackend == "pw") {
@@ -227,12 +227,12 @@ int main(int argc, char** argv) {
         }
         if (arg == "--backend") {
             if (i + 1 >= argc) {
-                std::fprintf(stderr, "bruteseq: --backend requires a name (alsa or pipewire)\n");
+                std::fprintf(stderr, "brutality: --backend requires a name (alsa or pipewire)\n");
                 return 2;
             }
             const std::string value = argv[++i];
             if (!selectBackend(value)) {
-                std::fprintf(stderr, "bruteseq: unknown MIDI backend '%s' (expected alsa or pipewire)\n",
+                std::fprintf(stderr, "brutality: unknown MIDI backend '%s' (expected alsa or pipewire)\n",
                              value.c_str());
                 return 2;
             }
@@ -241,7 +241,7 @@ int main(int argc, char** argv) {
         if (arg.rfind("--backend=", 0) == 0) {
             const std::string value = arg.substr(10);
             if (!selectBackend(value)) {
-                std::fprintf(stderr, "bruteseq: unknown MIDI backend '%s' (expected alsa or pipewire)\n",
+                std::fprintf(stderr, "brutality: unknown MIDI backend '%s' (expected alsa or pipewire)\n",
                              value.c_str());
                 return 2;
             }
@@ -249,7 +249,7 @@ int main(int argc, char** argv) {
         }
         if (arg == "--open") {
             if (i + 1 >= argc) {
-                std::fprintf(stderr, "bruteseq: --open requires a file path\n");
+                std::fprintf(stderr, "brutality: --open requires a file path\n");
                 return 2;
             }
             options.openFile = argv[++i];
@@ -260,7 +260,7 @@ int main(int argc, char** argv) {
             continue;
         }
         if (!arg.empty() && arg[0] == '-' && arg != "-") {
-            std::fprintf(stderr, "bruteseq: unknown option '%s'\nTry '%s --help'.\n", arg.c_str(), argv[0]);
+            std::fprintf(stderr, "brutality: unknown option '%s'\nTry '%s --help'.\n", arg.c_str(), argv[0]);
             return 2;
         }
         // Positional argument: treat as a file to open.
@@ -269,7 +269,7 @@ int main(int argc, char** argv) {
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
-        std::fprintf(stderr, "bruteseq: SDL_Init failed: %s\n", SDL_GetError());
+        std::fprintf(stderr, "brutality: SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
 
@@ -286,10 +286,10 @@ int main(int argc, char** argv) {
     }
 
     const Uint32 windowFlags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
-    SDL_Window* window = SDL_CreateWindow("BruteSeq - MicroBrute sequence editor", SDL_WINDOWPOS_CENTERED,
+    SDL_Window* window = SDL_CreateWindow("Brutality - MicroBrute sequence editor", SDL_WINDOWPOS_CENTERED,
                                           SDL_WINDOWPOS_CENTERED, windowWidth, windowHeight, windowFlags);
     if (window == nullptr) {
-        std::fprintf(stderr, "bruteseq: SDL_CreateWindow failed: %s\n", SDL_GetError());
+        std::fprintf(stderr, "brutality: SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
         return 1;
     }
@@ -311,7 +311,7 @@ int main(int argc, char** argv) {
         renderer = SDL_CreateRenderer(window, -1, rendererFlags);
     }
     if (renderer == nullptr) {
-        std::fprintf(stderr, "bruteseq: SDL_CreateRenderer failed: %s\n", SDL_GetError());
+        std::fprintf(stderr, "brutality: SDL_CreateRenderer failed: %s\n", SDL_GetError());
         SDL_DestroyWindow(window);
         SDL_Quit();
         return 1;
@@ -334,7 +334,7 @@ int main(int argc, char** argv) {
     ui::loadFonts();
 
     if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer)) {
-        std::fprintf(stderr, "bruteseq: failed to initialise the SDL2 ImGui backend\n");
+        std::fprintf(stderr, "brutality: failed to initialise the SDL2 ImGui backend\n");
         ImGui::DestroyContext();
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
@@ -342,7 +342,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (!ImGui_ImplSDLRenderer2_Init(renderer)) {
-        std::fprintf(stderr, "bruteseq: failed to initialise the SDL_Renderer ImGui backend\n");
+        std::fprintf(stderr, "brutality: failed to initialise the SDL_Renderer ImGui backend\n");
         ImGui_ImplSDL2_Shutdown();
         ImGui::DestroyContext();
         SDL_DestroyRenderer(renderer);

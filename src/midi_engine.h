@@ -1,4 +1,4 @@
-// BruteSeq — background SysEx engine.
+// Brutality — background SysEx engine.
 //
 // All blocking MIDI I/O runs on one worker thread. The UI queues commands and
 // polls completed results, so USB timeouts never freeze the window.

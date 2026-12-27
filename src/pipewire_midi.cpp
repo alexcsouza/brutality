@@ -1,4 +1,4 @@
-// BruteSeq — native PipeWire MIDI SysEx transport.
+// Brutality — native PipeWire MIDI SysEx transport.
 //
 // PipeWire is an optional build dependency: when libpipewire-0.3 is not
 // available at build time this file provides a graceful stub and the rest of
@@ -21,7 +21,7 @@
 #include <thread>
 #include <vector>
 
-#ifdef BRUTESEQ_HAVE_PIPEWIRE
+#ifdef BTY_HAVE_PIPEWIRE
 
 #include <pipewire/core.h>
 #include <pipewire/filter.h>
@@ -35,9 +35,9 @@
 #include <spa/utils/hook.h>
 
 #if PW_CHECK_VERSION(1, 4, 0)
-#define BRUTESEQ_PW_UMP 1
+#define BTY_PW_UMP 1
 #else
-#define BRUTESEQ_PW_UMP 0
+#define BTY_PW_UMP 0
 #endif
 
 namespace mb {
@@ -319,10 +319,10 @@ public:
         if (!displayPort.empty()) description_ += " / " + displayPort;
         description_ += " (PipeWire)";
 
-        filter_ = pw_filter_new(core_, "BruteSeq",
+        filter_ = pw_filter_new(core_, "Brutality",
                                 pw_properties_new(PW_KEY_MEDIA_TYPE, "Midi", PW_KEY_MEDIA_CATEGORY, "Duplex",
-                                                  PW_KEY_MEDIA_ROLE, "DSP", PW_KEY_NODE_NAME, "bruteseq-midi",
-                                                  PW_KEY_NODE_DESCRIPTION, "BruteSeq MIDI", nullptr));
+                                                  PW_KEY_MEDIA_ROLE, "DSP", PW_KEY_NODE_NAME, "brutality-midi",
+                                                  PW_KEY_NODE_DESCRIPTION, "Brutality MIDI", nullptr));
         if (filter_ == nullptr) {
             pw_loop_leave(loop);
             error = "Could not create the PipeWire MIDI filter";
@@ -331,7 +331,7 @@ public:
         }
         pw_filter_add_listener(filter_, &filterHook_, &filterEvents(), this);
 
-#if BRUTESEQ_PW_UMP
+#if BTY_PW_UMP
         const char* dspFormat = "32 bit raw UMP";
 #else
         const char* dspFormat = "8 bit raw midi";
@@ -665,7 +665,7 @@ private:
                         const uint8_t* body = static_cast<const uint8_t*>(SPA_POD_BODY(&control->value));
                         const size_t bodySize = SPA_POD_BODY_SIZE(&control->value);
                         if (body == nullptr || bodySize == 0) continue;
-#if BRUTESEQ_PW_UMP
+#if BTY_PW_UMP
                         if (control->type == SPA_CONTROL_UMP) {
                             processUmp(body, bodySize);
                             continue;
@@ -681,7 +681,7 @@ private:
         pw_filter_queue_buffer(inPort_, buffer);
     }
 
-#if BRUTESEQ_PW_UMP
+#if BTY_PW_UMP
     void processUmp(const uint8_t* body, size_t bodySize) {
         const uint32_t* words = reinterpret_cast<const uint32_t*>(body);
         const size_t wordCount = bodySize / 4;
@@ -857,7 +857,7 @@ private:
         pw_buffer* buffer = pw_filter_dequeue_buffer(outPort_);
         if (buffer == nullptr) return;
         if (buffer->buffer != nullptr && buffer->buffer->n_datas > 0) {
-#if BRUTESEQ_PW_UMP
+#if BTY_PW_UMP
             processOutgoingUmp(buffer);
 #else
             processOutgoingLegacy(buffer);
@@ -940,7 +940,7 @@ std::vector<MidiPortInfo> listPipewireMidiPorts() {
             const bool midiPort = lowerCopy(port.formatDsp).find("midi") != std::string::npos ||
                                   lowerCopy(port.formatDsp).find("ump") != std::string::npos;
             if (!isMidiNode(node) && !midiPort) continue;
-            if (lowerCopy(node.name).find("bruteseq") != std::string::npos) continue;
+            if (lowerCopy(node.name).find("brutality") != std::string::npos) continue;
 
             const std::string group = portGroupKey(port);
             const std::string key = std::to_string(port.nodeId) + "|" + group;
@@ -990,7 +990,7 @@ std::unique_ptr<MidiTransport> makePipewireTransport() {
 
 }  // namespace mb
 
-#else  // !BRUTESEQ_HAVE_PIPEWIRE
+#else  // !BTY_HAVE_PIPEWIRE
 
 namespace mb {
 

@@ -18,7 +18,7 @@ namespace {
 using namespace ui;
 using namespace uid;
 
-constexpr const char* kWindowFlagsName = "BruteSeq";
+constexpr const char* kWindowFlagsName = "Brutality";
 
 void logTagColors(LogLevel level, ImU32& bg, ImU32& fg) {
     switch (level) {
@@ -96,7 +96,7 @@ void App::renderFrame() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::Begin("##bruteseq_root", nullptr,
+    ImGui::Begin("##bty_root", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar |
                      ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
@@ -261,7 +261,33 @@ void App::handleShortcuts() {
         requestReadAll();
         return;
     }
+    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Q, false)) {
+        requestQuit();
+        return;
+    }
+    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_N, false)) {
+        requestNewProject();
+        return;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
+        helpPopupRequested_ = true;
+        return;
+    }
     if (io.WantTextInput) return;
+    if (ctrl && !shift && !io.KeyAlt && !io.KeySuper) {
+        if (ImGui::IsKeyPressed(ImGuiKey_X, false)) {
+            cutSelection();
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
+            copySelection();
+            return;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_V, false)) {
+            pasteClipboard();
+            return;
+        }
+    }
     if (ctrl || io.KeyAlt || io.KeySuper) return;
 
     if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
@@ -314,55 +340,26 @@ void App::renderTopBar(float width, float height) {
     using namespace ui;
     using namespace uid;
 
+    const float top = kMenuBarH;
+    const float barH = std::max(1.0f, height - kMenuBarH);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(width, height), color::TopBar);
     dl->AddLine(ImVec2(0.0f, height - 0.5f), ImVec2(width, height - 0.5f), color::BorderSoft, 1.0f);
 
-    // Brand mark: accent rounded square with a four-step glyph.
-    const ImVec2 logo(20.0f, (height - 40.0f) * 0.5f);
-    dl->AddRectFilled(ImVec2(logo.x, logo.y + 2.0f), ImVec2(logo.x + 40.0f, logo.y + 42.0f),
-                      rgb(0xFF5C35, 0.22f), 12.0f);
-    dl->AddRectFilled(logo, ImVec2(logo.x + 40.0f, logo.y + 40.0f), color::Accent, 11.0f);
-    {
-        const float heights[4] = {0.34f, 0.62f, 0.88f, 0.48f};
-        for (int i = 0; i < 4; ++i) {
-            const float h = 20.0f * heights[i];
-            const ImVec2 a(logo.x + 9.0f + static_cast<float>(i) * 6.1f, logo.y + 30.5f - h);
-            dl->AddRectFilled(a, ImVec2(a.x + 3.6f, logo.y + 30.5f), color::OnAccent, 1.6f);
-        }
-    }
-
-    const bool showBrandText = width >= 1040.0f;
-
-    // Wordmark.
-    if (showBrandText) {
-        ImFont* wm = fonts.displayBig;
-        const float fs = wm->FontSize;
-        const std::string brute = "BRUTE";
-        const std::string seqText = "SEQ";
-        const float wBrute = wm->CalcTextSizeA(fs, FLT_MAX, 0.0f, brute.c_str()).x;
-        dl->AddText(wm, fs, ImVec2(70.0f, 9.0f), color::Text, brute.c_str());
-        dl->AddText(wm, fs, ImVec2(70.0f + wBrute + 1.0f, 9.0f), color::Accent, seqText.c_str());
-        drawSpaced(dl, ImVec2(71.5f, 47.0f), color::TextMuted, "MICROBRUTE SEQUENCE EDITOR", fonts.monoSmall, 1.55f);
-        const float subW = spacedWidth("MICROBRUTE SEQUENCE EDITOR", fonts.monoSmall, 1.55f);
-        const float wordRight = 70.0f + wBrute + 1.0f + wm->CalcTextSizeA(fs, FLT_MAX, 0.0f, seqText.c_str()).x;
-        (void)subW;
-        if (wordRight > 340.0f) {
-            // Nothing to do; only a safety reference to keep the layout intention clear.
-        }
-    }
+    renderMainMenu(width, height);
 
     // Right-hand cluster, laid out from the right edge.
+    if (toolbarsVisible_) {
     const float right = width - 20.0f;
     const float ctrlH = 40.0f;
-    const float ctrlY = (height - ctrlH) * 0.5f;
+    const float ctrlY = top + (barH - ctrlH) * 0.5f;
     float x = right;
 
     // Window maximize / restore button.
     {
         const bool maximized = window_ != nullptr && (SDL_GetWindowFlags(window_) & SDL_WINDOW_MAXIMIZED) != 0;
         x -= 34.0f;
-        ImGui::SetCursorScreenPos(ImVec2(x, (height - 36.0f) * 0.5f));
+        ImGui::SetCursorScreenPos(ImVec2(x, top + (barH - 36.0f) * 0.5f));
         if (iconButton("top.maximize", maximized ? Icon::Restore : Icon::Maximize, ImVec2(34.0f, 36.0f),
                        maximized ? "Restore window" : "Maximize window", window_ != nullptr, false, 15.0f)) {
             if ((SDL_GetWindowFlags(window_) & SDL_WINDOW_MAXIMIZED) != 0) {
@@ -377,7 +374,7 @@ void App::renderTopBar(float width, float height) {
     // Activity log button.
     {
         x -= 34.0f;
-        ImGui::SetCursorScreenPos(ImVec2(x, (height - 36.0f) * 0.5f));
+        ImGui::SetCursorScreenPos(ImVec2(x, top + (barH - 36.0f) * 0.5f));
         if (iconButton("top.activity", Icon::File, ImVec2(34.0f, 36.0f), "Activity log", true, false, 16.0f)) {
             logPopupRequested_ = true;
         }
@@ -421,7 +418,7 @@ void App::renderTopBar(float width, float height) {
 
     // Separator.
     x -= 8.0f;
-    dl->AddLine(ImVec2(x, 20.0f), ImVec2(x, height - 20.0f), color::BorderSoft, 1.0f);
+    dl->AddLine(ImVec2(x, top + 20.0f), ImVec2(x, height - 20.0f), color::BorderSoft, 1.0f);
     x -= 10.0f;
 
     // Connect / Disconnect.
@@ -452,10 +449,7 @@ void App::renderTopBar(float width, float height) {
     }
 
     // Device selector / connection pill.
-    const float brandRight = showBrandText ? 280.0f : 74.0f;
-    const float fixedBefore = 34.0f + 8.0f + 112.0f + 8.0f + 108.0f + 10.0f + 1.0f + 10.0f + 122.0f + 10.0f;
-    (void)fixedBefore;
-    const float devW = std::clamp(x - brandRight - 16.0f, 170.0f, 310.0f);
+    const float devW = std::clamp(x - 36.0f, width < 1000.0f ? 100.0f : 170.0f, 310.0f);
     {
         x -= devW;
         const ImVec2 devPos(x, ctrlY);
@@ -621,6 +615,120 @@ void App::renderTopBar(float width, float height) {
             ImGui::PopID();
         }
     }
+    }
+}
+
+
+// ---------------------------------------------------------------------------
+// Main menu bar (File / Edit / View / Help)
+// ---------------------------------------------------------------------------
+
+void App::renderMainMenu(float width, float height) {
+    (void)width;
+    (void)height;
+    using namespace ui;
+
+    struct PanelMenuEntry {
+        const char* label;
+        const char* id;
+        bool sepBefore;
+    };
+    static const PanelMenuEntry kPanelEntries[] = {
+        {"Sequence Info", "center.header", false},
+        {"Player", "center.transport", false},
+        {"Step Grid", "center.grid", false},
+        {"Pitch Lane", "center.pitch", false},
+        {"Inspector", "inspector.step", true},
+        {"Clock Settings", "inspector.clock", false},
+        {"Shortcuts", "sidebar.shortcuts", false},
+        {"Sequences", "sidebar.sequences", false},
+        {"Sequence Tools", "inspector.tools", false},
+    };
+
+    const bool editable = canEdit();
+    const Sequence& selectedSeq = project_[static_cast<size_t>(selectedSlot_)];
+    const bool hasSelectedStep =
+        editable && !selectedSeq.empty() && selectedStep_ >= 0 && selectedStep_ < selectedSeq.length;
+
+    // Use Dear ImGui's native main menu bar and menu widgets so the menus follow
+    // the application's native ImGui window/menu style and behavior.
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 8.0f));
+    if (ImGui::BeginMainMenuBar()) {
+        // Application icon at the left edge of the menu bar, before the menus.
+        {
+            ImDrawList* menuDl = ImGui::GetWindowDrawList();
+            const ImVec2 menuPos = ImGui::GetWindowPos();
+            const ImVec2 menuSize = ImGui::GetWindowSize();
+            const float iconSize = 22.0f;
+            const ImVec2 iconPos(menuPos.x + 8.0f, menuPos.y + (menuSize.y - iconSize) * 0.5f);
+            menuDl->AddRectFilled(iconPos, ImVec2(iconPos.x + iconSize, iconPos.y + iconSize), color::Accent, 6.0f);
+            const float heights[4] = {0.34f, 0.62f, 0.88f, 0.48f};
+            for (int i = 0; i < 4; ++i) {
+                const float h = 11.0f * heights[i];
+                const ImVec2 a(iconPos.x + 4.5f + static_cast<float>(i) * 3.8f, iconPos.y + 17.0f - h);
+                menuDl->AddRectFilled(a, ImVec2(a.x + 2.2f, iconPos.y + 17.0f), color::OnAccent, 1.0f);
+            }
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 30.0f);
+        }
+        if (ImGui::BeginMenu("File")) {
+            if (ImGui::MenuItem("New", "Ctrl+N", false, editable)) requestNewProject();
+            if (ImGui::MenuItem("Open", "Ctrl+O", false, editable)) requestOpenDialog();
+            if (ImGui::MenuItem("Save", "Ctrl+S", false, editable)) requestSave();
+            if (ImGui::MenuItem("Save as...", "Ctrl+Shift+S", false, editable)) requestSaveAs();
+            ImGui::Separator();
+            if (ImGui::MenuItem("Preferences")) preferencesPopupRequested_ = true;
+            ImGui::Separator();
+            if (ImGui::MenuItem("Exit", "Ctrl+Q")) requestQuit();
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::BeginMenu("Edit")) {
+            if (ImGui::MenuItem("Cut", "Ctrl+X", false, hasSelectedStep)) cutSelection();
+            if (ImGui::MenuItem("Copy", "Ctrl+C", false, hasSelectedStep)) copySelection();
+            if (ImGui::MenuItem("Paste", "Ctrl+V", false, editable && hasStepClipboard_)) pasteClipboard();
+            ImGui::Separator();
+            if (ImGui::MenuItem("Move Left", nullptr, false, hasSelectedStep && selectedStep_ > 0)) {
+                moveSelectedStep(-1);
+            }
+            if (ImGui::MenuItem("Move Right", nullptr, false,
+                                hasSelectedStep && selectedStep_ + 1 < selectedSeq.length)) {
+                moveSelectedStep(1);
+            }
+            if (ImGui::MenuItem("Pan Left", nullptr, false, editable && selectedSeq.length > 1)) panSequence(-1);
+            if (ImGui::MenuItem("Pan Right", nullptr, false, editable && selectedSeq.length > 1)) panSequence(1);
+            ImGui::Separator();
+            if (ImGui::MenuItem("Insert", nullptr, false, editable)) insertStepAtSelection();
+            if (ImGui::MenuItem("Delete", nullptr, false, hasSelectedStep)) deleteStepAtSelection();
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::BeginMenu("View")) {
+            if (ImGui::MenuItem("Toolbars", nullptr, toolbarsVisible_)) {
+                toolbarsVisible_ = !toolbarsVisible_;
+                layoutConfigDirty_ = true;
+            }
+            if (ImGui::BeginMenu("Panels")) {
+                for (const PanelMenuEntry& entry : kPanelEntries) {
+                    if (entry.sepBefore) ImGui::Separator();
+                    const bool visible = !isPanelHidden(entry.id);
+                    if (ImGui::MenuItem(entry.label, nullptr, visible)) {
+                        togglePanelHidden(entry.id);
+                    }
+                }
+                ImGui::EndMenu();
+            }
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::BeginMenu("Help")) {
+            if (ImGui::MenuItem("Help", "F1")) helpPopupRequested_ = true;
+            if (ImGui::MenuItem("About")) aboutPopupRequested_ = true;
+            ImGui::EndMenu();
+        }
+
+        ImGui::EndMainMenuBar();
+    }
+    ImGui::PopStyleVar();
 }
 
 // ---------------------------------------------------------------------------
@@ -640,6 +748,7 @@ void App::renderSidebar(float x, float y, float width, float height) {
         const float w = ImGui::GetContentRegionAvail().x;
         bool first = true;
         for (const std::string& id : leftPanels_) {
+            if (isPanelHidden(id.c_str())) continue;
             if (!first) gapY(12.0f);
             first = false;
             renderSideContainer(id, w, "left");
@@ -927,7 +1036,7 @@ void App::renderFooter(float width, float height) {
     const float midY = y0 + height * 0.5f;
 
     // Version on the far right.
-    const std::string version = std::string("BruteSeq ") + BRUTESEQ_VERSION;
+    const std::string version = std::string("Brutality ") + BTY_VERSION;
     const float verW = tinyWidth(version, fonts.monoSmall, 10.5f);
     drawTiny(dl, ImVec2(width - 18.0f - verW, midY - 5.5f), color::TextMuted, version, fonts.monoSmall, 10.5f);
 

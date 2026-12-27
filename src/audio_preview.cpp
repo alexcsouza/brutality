@@ -34,9 +34,9 @@ PreviewSynth::~PreviewSynth() {
 
 void PreviewSynth::init() {
     if (device_ != 0) return;
-    const char* noAudio = std::getenv("BRUTESEQ_NO_AUDIO");
+    const char* noAudio = std::getenv("BTY_NO_AUDIO");
     if (noAudio != nullptr && noAudio[0] != '\0' && std::strcmp(noAudio, "0") != 0) {
-        error_ = "Disabled by BRUTESEQ_NO_AUDIO";
+        error_ = "Disabled by BTY_NO_AUDIO";
         return;
     }
     if ((SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO) == 0) {

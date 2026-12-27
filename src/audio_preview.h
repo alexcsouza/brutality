@@ -1,4 +1,4 @@
-// BruteSeq — tiny optional SDL audio synth used only for auditioning patterns.
+// Brutality — tiny optional SDL audio synth used only for auditioning patterns.
 #pragma once
 
 #include <SDL.h>

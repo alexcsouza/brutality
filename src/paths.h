@@ -1,4 +1,4 @@
-// BruteSeq — filesystem helpers for bundled assets and user folders.
+// Brutality — filesystem helpers for bundled assets and user folders.
 #pragma once
 
 #include <string>

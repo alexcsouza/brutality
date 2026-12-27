@@ -41,11 +41,11 @@ std::string findAsset(const std::string& relativePath) {
     const std::string base = executableDirectory();
     if (!base.empty()) {
         candidates.emplace_back(fs::path(base) / "assets" / relativePath);
-        candidates.emplace_back(fs::path(base) / ".." / "share" / "bruteseq" / "assets" / relativePath);
-        candidates.emplace_back(fs::path(base) / ".." / "share" / "bruteseq" / relativePath);
+        candidates.emplace_back(fs::path(base) / ".." / "share" / "brutality" / "assets" / relativePath);
+        candidates.emplace_back(fs::path(base) / ".." / "share" / "brutality" / relativePath);
     }
-#ifdef BRUTESEQ_SOURCE_ASSETS_DIR
-    candidates.emplace_back(fs::path(BRUTESEQ_SOURCE_ASSETS_DIR) / relativePath);
+#ifdef BTY_SOURCE_ASSETS_DIR
+    candidates.emplace_back(fs::path(BTY_SOURCE_ASSETS_DIR) / relativePath);
 #endif
     std::error_code ec;
     const fs::path cwd = fs::current_path(ec);

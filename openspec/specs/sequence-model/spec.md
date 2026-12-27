@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the in-memory representation of BruteSeq projects, sequences, and device clock
+Define the in-memory representation of Brutality projects, sequences, and device clock
 settings, including pitch naming, editing helpers, statistics, and pattern transforms.
 
 ## Requirements

@@ -23,6 +23,7 @@ void App::renderInspector(float x, float y, float width, float height) {
         const float w = ImGui::GetContentRegionAvail().x;
         bool first = true;
         for (const std::string& id : rightPanels_) {
+            if (isPanelHidden(id.c_str())) continue;
             if (!first) gapY(12.0f);
             first = false;
             renderSideContainer(id, w, "right");

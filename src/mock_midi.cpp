@@ -1,4 +1,4 @@
-// BruteSeq — in-process virtual MicroBrute (demo mode + tests).
+// Brutality — in-process virtual MicroBrute (demo mode + tests).
 //
 // It speaks the same SysEx dialect as the real instrument, so the whole
 // application can be exercised end-to-end without hardware attached.

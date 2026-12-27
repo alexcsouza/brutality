@@ -12,13 +12,13 @@ The system SHALL initialize an optional SDL audio output at application startup 
 48 kHz mono signed 16-bit stream with 512-sample buffers, allowing frequency and sample
 count changes. Synchronization SHALL be non-fatal: if SDL audio initialization fails,
 the system SHALL record the error, remain operational, and expose audio availability as
-false. Setting `BRUTESEQ_NO_AUDIO` to any non-empty value other than `0` SHALL disable
+false. Setting `BTY_NO_AUDIO` to any non-empty value other than `0` SHALL disable
 audio initialization with an explanatory error. Shutdown SHALL close the audio device and
 release any audio subsystem opened by the synth.
 
 #### Scenario: Audio disabled by environment
-- **WHEN** `BRUTESEQ_NO_AUDIO=1` is set
-- **THEN** the preview synth reports unavailable and an error mentioning `BRUTESEQ_NO_AUDIO`
+- **WHEN** `BTY_NO_AUDIO=1` is set
+- **THEN** the preview synth reports unavailable and an error mentioning `BTY_NO_AUDIO`
 
 #### Scenario: Missing audio device is non-fatal
 - **WHEN** no SDL audio device can be opened

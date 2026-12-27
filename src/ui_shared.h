@@ -1,4 +1,4 @@
-// BruteSeq — internal helpers shared by the app_ui*.cpp translation units.
+// Brutality — internal helpers shared by the app_ui*.cpp translation units.
 #pragma once
 
 #include <SDL.h>
@@ -16,7 +16,8 @@ namespace mb::uid {
 using namespace ui;
 
 constexpr float kPad = 18.0f;
-constexpr float kTopH = 74.0f;
+constexpr float kMenuBarH = 31.0f;
+constexpr float kTopH = 74.0f + kMenuBarH;
 constexpr float kFootH = 34.0f;
 constexpr float kGap = 16.0f;
 constexpr float kLeftW = 264.0f;

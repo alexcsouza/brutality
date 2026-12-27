@@ -38,7 +38,7 @@ rather than crashing.
 
 ### Requirement: ALSA transport connection and framing
 The system SHALL open the ALSA sequencer client `default` in duplex non-blocking mode,
-create a port named `BruteSeq` of type `Sequencer`, and subscribe both to and from the
+create a port named `Brutality` of type `Sequencer`, and subscribe both to and from the
 target port. It SHALL reject malformed port IDs and report subscription/open failures as
 open errors. SysEx sending SHALL reject payloads smaller than 2 bytes or larger than 4096
 bytes; short channel MIDI sending SHALL map note on/off, poly/channel pressure, control

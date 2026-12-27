@@ -42,7 +42,7 @@ public:
             error = std::string("Could not open the ALSA sequencer: ") + snd_strerror(err);
             return false;
         }
-        snd_seq_set_client_name(seq_, "BruteSeq");
+        snd_seq_set_client_name(seq_, "Brutality");
 
         const unsigned int caps = SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_READ |
                                   SND_SEQ_PORT_CAP_SUBS_WRITE | SND_SEQ_PORT_CAP_DUPLEX;

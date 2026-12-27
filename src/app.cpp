@@ -125,7 +125,7 @@ void App::onFileDropped(const std::string& path) {
 
 void App::requestQuit() {
     if (hasUnsavedChanges()) {
-        requestConfirm(ConfirmAction::Quit, "Quit BruteSeq?",
+        requestConfirm(ConfirmAction::Quit, "Quit Brutality?",
                        "You have unsaved edits in this project. If you quit now, those edits will be lost.",
                        "Quit without saving", {}, true);
     } else {
@@ -150,7 +150,7 @@ void App::refreshPorts() {
     ports_ = backend_ == MidiBackend::Pipewire ? listPipewireMidiPorts() : listAlsaMidiPorts();
     MidiPortInfo demo;
     demo.id = kDemoPortId;
-    demo.clientName = "BruteSeq";
+    demo.clientName = "Brutality";
     demo.portName = "Virtual MicroBrute";
     demo.isDemo = true;
     ports_.push_back(demo);
@@ -569,6 +569,9 @@ void App::executeConfirm() {
         case ConfirmAction::Quit:
             quitRequested_ = true;
             break;
+        case ConfirmAction::NewProject:
+            newProject();
+            break;
         case ConfirmAction::None:
             break;
     }
@@ -588,6 +591,39 @@ void App::toast(const std::string& text, LogLevel style, uint64_t durationMs) {
 // ---------------------------------------------------------------------------
 // Files
 // ---------------------------------------------------------------------------
+
+void App::requestNewProject() {
+    if (isBusy()) {
+        toast("Please wait for the current operation to finish.", LogLevel::Info, 2200);
+        return;
+    }
+    if (hasUnsavedChanges()) {
+        requestConfirm(ConfirmAction::NewProject, "Create a new project?",
+                       "Creating a new project clears all 8 sequences in the editor. Unsaved edits in this window "
+                       "will be lost.",
+                       "New project", {}, true);
+    } else {
+        newProject();
+    }
+}
+
+void App::newProject() {
+    stopPlayback();
+    project_ = Project{};
+    renamingSlot_ = -1;
+    undoStack_.clear();
+    redoStack_.clear();
+    unsavedToDevice_.fill(false);
+    lastNote_.fill(0);
+    docDirty_ = false;
+    currentFile_.clear();
+    selectedSlot_ = 0;
+    selectedStep_ = 0;
+    lastError_.clear();
+    statusIsError_ = false;
+    statusMessage_ = "New project";
+    toast("Created a new project", LogLevel::Info, 2600);
+}
 
 void App::requestOpenDialog() {
     if (isBusy()) {
@@ -646,7 +682,7 @@ void App::prepareFileDialog(bool saveMode) {
     }
     if (startDir.empty()) startDir = std::filesystem::path(homeDirectory());
 
-    std::string defaultName = "bruteseq-project.mbseq";
+    std::string defaultName = "brutality-project.mbseq";
     if (saveMode && !currentFile_.empty()) {
         defaultName = std::filesystem::path(currentFile_).filename().string();
     }
@@ -1042,6 +1078,118 @@ void App::clearSequence() {
     toast("Sequence cleared. Press Ctrl+Z to undo.", LogLevel::Info, 2600);
 }
 
+void App::copySelection() {
+    if (!canEdit()) return;
+    const Sequence& seq = project_[static_cast<size_t>(selectedSlot_)];
+    if (seq.empty() || selectedStep_ < 0 || selectedStep_ >= seq.length) {
+        toast("Select a step to copy.", LogLevel::Info, 2200);
+        return;
+    }
+    stepClipboard_ = seq.at(selectedStep_);
+    hasStepClipboard_ = true;
+    lastError_.clear();
+    statusIsError_ = false;
+    statusMessage_ = "Copied step " + std::to_string(selectedStep_ + 1);
+    toast("Copied step " + std::to_string(selectedStep_ + 1), LogLevel::Info, 2000);
+}
+
+void App::cutSelection() {
+    if (!canEdit()) return;
+    const Sequence& seq = project_[static_cast<size_t>(selectedSlot_)];
+    if (seq.empty() || selectedStep_ < 0 || selectedStep_ >= seq.length) {
+        toast("Select a step to cut.", LogLevel::Info, 2200);
+        return;
+    }
+    stepClipboard_ = seq.at(selectedStep_);
+    hasStepClipboard_ = true;
+    const int cutStep = selectedStep_;
+    deleteStepAtSelection();
+    lastError_.clear();
+    statusIsError_ = false;
+    statusMessage_ = "Cut step " + std::to_string(cutStep + 1);
+}
+
+void App::pasteClipboard() {
+    if (!canEdit() || !hasStepClipboard_) return;
+    const int slot = selectedSlot_;
+    const int step = selectedStep_;
+    const bool ok = stepClipboard_ == kRest ? writeStepRest(slot, step, true)
+                                            : writeStepNote(slot, step, stepClipboard_, true);
+    if (!ok) return;
+    lastError_.clear();
+    statusIsError_ = false;
+    statusMessage_ = "Pasted into step " + std::to_string(selectedStep_ + 1);
+}
+
+void App::moveSelectedStep(int delta) {
+    if (!canEdit()) return;
+    Sequence& seq = project_[static_cast<size_t>(selectedSlot_)];
+    if (seq.empty() || selectedStep_ < 0 || selectedStep_ >= seq.length) return;
+    const int target = selectedStep_ + delta;
+    if (target < 0 || target >= seq.length) return;
+    pushUndo();
+    std::swap(seq.steps[static_cast<size_t>(selectedStep_)], seq.steps[static_cast<size_t>(target)]);
+    markEdited(selectedSlot_);
+    selectedStep_ = target;
+    statusMessage_ = delta < 0 ? "Moved step left" : "Moved step right";
+}
+
+void App::panSequence(int delta) {
+    if (!canEdit()) return;
+    Sequence& seq = project_[static_cast<size_t>(selectedSlot_)];
+    if (seq.length <= 1) return;
+    pushUndo();
+    if (delta < 0) {
+        seq.rotateLeft();
+    } else {
+        const uint8_t last = seq.steps[static_cast<size_t>(seq.length - 1)];
+        for (int i = seq.length - 1; i > 0; --i) {
+            seq.steps[static_cast<size_t>(i)] = seq.steps[static_cast<size_t>(i - 1)];
+        }
+        seq.steps[0] = last;
+    }
+    markEdited(selectedSlot_);
+    statusMessage_ = delta < 0 ? "Panned sequence left" : "Panned sequence right";
+}
+
+void App::insertStepAtSelection() {
+    if (!canEdit()) return;
+    Sequence& seq = project_[static_cast<size_t>(selectedSlot_)];
+    const int pos = std::clamp(selectedStep_, 0, seq.length);
+    pushUndo();
+    if (seq.length < kMaxSteps) ++seq.length;
+    for (int i = seq.length - 1; i > pos; --i) {
+        seq.steps[static_cast<size_t>(i)] = seq.steps[static_cast<size_t>(i - 1)];
+    }
+    seq.steps[static_cast<size_t>(pos)] = kRest;
+    selectedStep_ = pos;
+    markEdited(selectedSlot_);
+    statusMessage_ = "Inserted rest at step " + std::to_string(pos + 1);
+}
+
+void App::deleteStepAtSelection() {
+    if (!canEdit()) return;
+    Sequence& seq = project_[static_cast<size_t>(selectedSlot_)];
+    if (seq.empty()) return;
+    const int pos = std::clamp(selectedStep_, 0, seq.length - 1);
+    pushUndo();
+    for (int i = pos; i + 1 < seq.length; ++i) {
+        seq.steps[static_cast<size_t>(i)] = seq.steps[static_cast<size_t>(i + 1)];
+    }
+    --seq.length;
+    seq.steps[static_cast<size_t>(seq.length)] = kRest;
+    if (seq.length == 0) {
+        selectedStep_ = 0;
+    } else {
+        selectedStep_ = std::min(pos, seq.length - 1);
+    }
+    if (playSlot_ == selectedSlot_ && playStep_ >= seq.length && playState_ != PlayState::Stopped) {
+        stopPlayback();
+    }
+    markEdited(selectedSlot_);
+    statusMessage_ = "Deleted step " + std::to_string(pos + 1);
+}
+
 void App::beginRenameSequence(int slot) {
     if (slot < 0 || slot >= kNumSequences) return;
     if (renamingSlot_ >= 0 && renamingSlot_ != slot) commitRenameSequence();
@@ -1185,6 +1333,30 @@ void App::togglePanelMinimized(const char* id) {
     if (id == nullptr) return;
     minimizedPanels_[id] = !isPanelMinimized(id);
     layoutConfigDirty_ = true;
+}
+
+bool App::isPanelHidden(const char* id) const {
+    auto it = hiddenPanels_.find(id != nullptr ? id : "");
+    return it != hiddenPanels_.end() && it->second;
+}
+
+void App::togglePanelHidden(const char* id) {
+    if (id == nullptr) return;
+    hiddenPanels_[id] = !isPanelHidden(id);
+    layoutConfigDirty_ = true;
+}
+
+void App::resetLayout() {
+    leftPanels_ = {"sidebar.sequences", "sidebar.project", "sidebar.shortcuts"};
+    rightPanels_ = {"inspector.step", "inspector.tools", "inspector.clock"};
+    centerPanels_ = {"center.header", "center.grid", "center.pitch", "center.transport"};
+    minimizedPanels_.clear();
+    hiddenPanels_.clear();
+    leftPaneWidth_ = 0.0f;
+    rightPaneWidth_ = 0.0f;
+    toolbarsVisible_ = true;
+    layoutConfigDirty_ = true;
+    toast("Workspace layout reset to defaults", LogLevel::Info, 2400);
 }
 
 void App::registerPanelSurface(const std::string& id, const char* column, float x, float y, float width,
@@ -1338,7 +1510,7 @@ void App::processPanelDragAndDrop() {
 }
 
 std::string App::layoutConfigPath() const {
-    return homeDirectory() + "/.bruteseq-layout";
+    return homeDirectory() + "/.brutality-layout";
 }
 
 void App::loadLayoutConfig() {
@@ -1385,6 +1557,7 @@ void App::loadLayoutConfig() {
     std::vector<std::string> loadedRight = sideDefaultsRight;
     std::vector<std::string> loadedCenter = centerDefaults;
     std::string minimizedText;
+    std::string hiddenText;
     float loadedLeftWidth = leftPaneWidth_;
     float loadedRightWidth = rightPaneWidth_;
 
@@ -1414,6 +1587,8 @@ void App::loadLayoutConfig() {
             if (validOrder(list, allCenter)) loadedCenter = list;
         } else if (key == "minimized") {
             minimizedText = value;
+        } else if (key == "hidden") {
+            hiddenText = value;
         } else if (key == "left_width") {
             try {
                 const float v = std::stof(value);
@@ -1450,6 +1625,10 @@ void App::loadLayoutConfig() {
     for (const std::string& id : parseList(minimizedText)) {
         if (std::find(allIds.begin(), allIds.end(), id) != allIds.end()) minimizedPanels_[id] = true;
     }
+    hiddenPanels_.clear();
+    for (const std::string& id : parseList(hiddenText)) {
+        if (std::find(allIds.begin(), allIds.end(), id) != allIds.end()) hiddenPanels_[id] = true;
+    }
 }
 
 void App::saveLayoutConfig() {
@@ -1463,7 +1642,7 @@ void App::saveLayoutConfig() {
         }
         return out;
     };
-    out << "# BruteSeq workspace layout\n";
+    out << "# Brutality workspace layout\n";
     out << "left=" << joinList(leftPanels_) << "\n";
     out << "right=" << joinList(rightPanels_) << "\n";
     out << "center=" << joinList(centerPanels_) << "\n";
@@ -1472,6 +1651,11 @@ void App::saveLayoutConfig() {
         if (state) minimized.push_back(id);
     }
     out << "minimized=" << joinList(minimized) << "\n";
+    std::vector<std::string> hidden;
+    for (const auto& [id, state] : hiddenPanels_) {
+        if (state) hidden.push_back(id);
+    }
+    out << "hidden=" << joinList(hidden) << "\n";
     out << "left_width=" << leftPaneWidth_ << "\n";
     out << "right_width=" << rightPaneWidth_ << "\n";
     out.flush();

@@ -56,6 +56,10 @@ void App::renderCenter(float x, float y, float width, float height) {
         const float w = ImGui::GetContentRegionAvail().x;
         const bool playingThis = playState_ != PlayState::Stopped && playSlot_ == slot;
 
+        const bool headerHidden = isPanelHidden("center.header");
+        const bool gridHidden = isPanelHidden("center.grid");
+        const bool pitchHidden = isPanelHidden("center.pitch");
+        const bool transportHidden = isPanelHidden("center.transport");
         const bool headerMinimized = isPanelMinimized("center.header");
         const bool gridMinimized = isPanelMinimized("center.grid");
         const bool pitchMinimized = isPanelMinimized("center.pitch");
@@ -74,12 +78,15 @@ void App::renderCenter(float x, float y, float width, float height) {
         const float gridExpandedH = pad + headerH + gapHeader + static_cast<float>(rows) * tileH +
                                     static_cast<float>(rows - 1) * rowGap + pad;
         const float seqHeaderExpandedH = 84.0f;
-        const float seqHeaderH = headerMinimized ? 40.0f : seqHeaderExpandedH;
-        const float gridH = gridMinimized ? 40.0f : gridExpandedH;
-        const float transportH = transportMinimized ? 40.0f : 70.0f;
-        const float pianoAvail =
-            height - seqHeaderH - 12.0f - gridH - 12.0f - transportH - 12.0f;
-        const float pianoH = pitchMinimized ? 40.0f : std::max(124.0f, pianoAvail);
+        const float seqHeaderH = headerHidden ? 0.0f : (headerMinimized ? 40.0f : seqHeaderExpandedH);
+        const float gridH = gridHidden ? 0.0f : (gridMinimized ? 40.0f : gridExpandedH);
+        const float transportH = transportHidden ? 0.0f : (transportMinimized ? 40.0f : 70.0f);
+        const float fixedH = seqHeaderH + gridH + transportH;
+        const int fixedCount = (headerHidden ? 0 : 1) + (gridHidden ? 0 : 1) + (transportHidden ? 0 : 1);
+        const int visibleCount = fixedCount + (pitchHidden ? 0 : 1);
+        const float gapTotal = visibleCount > 1 ? static_cast<float>(visibleCount - 1) * 12.0f : 0.0f;
+        const float pianoAvail = height - fixedH - gapTotal;
+        const float pianoH = pitchHidden ? 0.0f : (pitchMinimized ? 40.0f : std::max(124.0f, pianoAvail));
 
         // ------------------------------------------------------------------
         // Sequence header
@@ -707,7 +714,11 @@ void App::renderCenter(float x, float y, float width, float height) {
         };
 
         float cursorY = y;
+        bool firstVisible = true;
         for (const std::string& id : centerPanels_) {
+            if (isPanelHidden(id.c_str())) continue;
+            if (!firstVisible) cursorY += 12.0f;
+            firstVisible = false;
             float panelH = 40.0f;
             if (id == "center.header") panelH = seqHeaderH;
             else if (id == "center.grid") panelH = gridH;
@@ -718,7 +729,7 @@ void App::renderCenter(float x, float y, float width, float height) {
             else if (id == "center.grid") drawStepGrid(panelH);
             else if (id == "center.pitch") drawPitchLane(panelH);
             else if (id == "center.transport") drawTransport(panelH);
-            cursorY += panelH + 12.0f;
+            cursorY += panelH;
         }
     }
     ImGui::EndChild();

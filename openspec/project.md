@@ -1,8 +1,8 @@
-# BruteSeq
+# Brutality
 
 ## Purpose
 
-BruteSeq is an unofficial native Linux desktop sequence editor for the Arturia MicroBrute.
+Brutality is an unofficial native Linux desktop sequence editor for the Arturia MicroBrute.
 It reads, edits, and writes the instrument's eight internal sequences and global clock
 settings over USB MIDI SysEx, reads and writes portable `.mbseq` files, previews patterns
 with a built-in synth, and includes a virtual MicroBrute so the whole application can be
@@ -18,14 +18,14 @@ used without hardware.
 - **Platform:** Linux
 - **Tests:** Headless C++ core test suite (`tests/test_core.cpp`, 141 checks) run through
   CTest
-- **Version:** 1.0.0 (`BRUTESEQ_VERSION` compile definition)
+- **Version:** 1.0.0 (`BTY_VERSION` compile definition)
 
 ## Project Conventions
 
-- Core logic lives in the `bruteseq_core` static library (`sequence`, `protocol`,
+- Core logic lives in the `bty_core` static library (`sequence`, `protocol`,
   `alsa_midi`, `pipewire_midi`, `mock_midi`, `midi_engine`, `audio_preview`) and must
   remain usable without a GUI.
-- The application target (`bruteseq`) contains SDL/ImGui bootstrap and UI code
+- The application target (`brutality`) contains SDL/ImGui bootstrap and UI code
   (`main.cpp`, `app.cpp`, `app_ui*.cpp`, `ui_kit.cpp`, `paths.cpp`).
 - All MIDI I/O is executed on the `MidiEngine` worker thread; the UI only enqueues
   `Command` values and polls `OpResult` values so USB timeouts never freeze rendering.
@@ -36,7 +36,7 @@ used without hardware.
 - `.mbseq` files are plain text written with CRLF line endings and `x` for rests.
 - SysEx frames include their leading `F0` and trailing `F7` bytes. Arturia manufacturer ID
   is `00 20 6B`.
-- Build output is placed in `build/`; `bruteseq` and `bruteseq_tests` are emitted at the
+- Build output is placed in `build/`; `brutality` and `bty_tests` are emitted at the
   root of the build directory. Bundled fonts are copied next to the build binary.
 
 ## Domain Context
@@ -87,6 +87,6 @@ sudo cmake --install build --prefix /usr/local
 
 ## Non-Goals
 
-- BruteSeq is not affiliated with, endorsed by, or supported by Arturia.
+- Brutality is not affiliated with, endorsed by, or supported by Arturia.
 - Windows and macOS support are not part of the current project.
 - The preview synth is an auditioning aid, not a full MicroBrute emulation.

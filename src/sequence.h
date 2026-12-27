@@ -1,4 +1,4 @@
-// BruteSeq — sequence model and .mbseq file helpers.
+// Brutality — sequence model and .mbseq file helpers.
 #pragma once
 
 #include <array>
@@ -21,7 +21,7 @@ const char* pitchClassName(int midi);
 std::string noteName(int midi);  // e.g. 60 -> "C4"
 
 // One MicroBrute sequence: up to 64 steps, each a note (1..126) or a rest (127).
-// The optional name is a BruteSeq editor label (the device itself has no names).
+// The optional name is a Brutality editor label (the device itself has no names).
 struct Sequence {
     std::array<uint8_t, kMaxSteps> steps{};
     int length = 0;

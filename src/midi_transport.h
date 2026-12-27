@@ -1,4 +1,4 @@
-// BruteSeq — MIDI transport abstraction (ALSA sequencer, PipeWire, built-in demo device).
+// Brutality — MIDI transport abstraction (ALSA sequencer, PipeWire, built-in demo device).
 #pragma once
 
 #include <cstdint>

@@ -12,8 +12,8 @@ The application SHALL accept `--open <path>` or `--open=<path>` to specify a pro
 to open at startup, a positional `file.mbseq` argument as the open file when no `--open`
 value is set, `--demo` to force the virtual MicroBrute, `--no-auto-connect` to skip
 startup connection, `--pipewire`/`--alsa` and `--backend <alsa|pipewire>` (also
-`--backend=...` and `BRUTESEQ_MIDI_BACKEND`) to select the MIDI backend, `-h`/`--help` to
-print usage and exit 0, and `-v`/`--version` to print `BruteSeq <version>` and exit 0.
+`--backend=...` and `BTY_MIDI_BACKEND`) to select the MIDI backend, `-h`/`--help` to
+print usage and exit 0, and `-v`/`--version` to print `Brutality <version>` and exit 0.
 `--open` without a following path or a missing/invalid `--backend` value SHALL print an
 error and exit 2, and any unknown option beginning with `-` SHALL print an error with a
 `--help` hint and exit 2.
@@ -32,7 +32,7 @@ error and exit 2, and any unknown option beginning with `-` SHALL print an error
 
 #### Scenario: Version output
 - **WHEN** the program is invoked with `--version`
-- **THEN** it prints `BruteSeq 1.0.0` and exits 0
+- **THEN** it prints `Brutality 1.0.0` and exits 0
 
 ### Requirement: Startup port discovery and selection
 On construction the application SHALL discover ports for the selected backend (ALSA by
@@ -80,7 +80,7 @@ demo state SHALL reset displayed clock settings to defaults until read.
 The application SHALL initialize SDL video/timer, create a resizable high-DPI window sized
 to at most 1500×940 and clamped to the usable desktop bounds on smaller displays, enforce a
 minimum size of 760×520 (clamped to the initial window size), title it
-`BruteSeq - MicroBrute sequence editor`, attach a generated application icon, create an
+`Brutality - MicroBrute sequence editor`, attach a generated application icon, create an
 accelerated vsync renderer with software fallbacks, initialize Dear ImGui with SDL2 and
 SDL_Renderer2 backends, and load custom fonts with a fallback to ImGui's default font when
 custom fonts cannot be loaded. It SHALL support minimizing without spinning, render a frame
@@ -98,13 +98,13 @@ ImGui/SDL resources cleanly on exit.
 ### Requirement: Asset and user path resolution
 The system SHALL resolve `$HOME` as the home directory, falling back to the current
 working directory when unset. Asset lookup SHALL search in order: executable directory
-`assets/`, executable directory `../share/bruteseq/assets/`, executable directory
-`../share/bruteseq/`, the compiled source assets directory, and the current working
+`assets/`, executable directory `../share/brutality/assets/`, executable directory
+`../share/brutality/`, the compiled source assets directory, and the current working
 directory `assets/`. It SHALL return the absolute path of the first existing regular file
 or an empty string when not found.
 
 #### Scenario: Installed asset lookup
-- **WHEN** the binary is installed under `/usr/local/bin` and fonts are under `/usr/local/share/bruteseq/assets/fonts`
+- **WHEN** the binary is installed under `/usr/local/bin` and fonts are under `/usr/local/share/brutality/assets/fonts`
 - **THEN** asset lookup finds the font relative to the install prefix
 
 #### Scenario: Missing asset returns empty string
@@ -114,18 +114,18 @@ or an empty string when not found.
 ### Requirement: Build, install, and test packaging
 The CMake project SHALL define version 1.0.0, require C++17, locate SDL2, ALSA, and
 Threads via pkg-config/CMake, optionally locate `libpipewire-0.3` (defining
-`BRUTESEQ_HAVE_PIPEWIRE` when available) and otherwise build the graceful PipeWire stub,
-build vendored ImGui, the `bruteseq_core` static library,
-the `bruteseq` executable, and (when `BRUTESEQ_BUILD_TESTS` is ON) the headless
-`bruteseq_tests` executable registered with CTest as test `core`. The build SHALL copy
+`BTY_HAVE_PIPEWIRE` when available) and otherwise build the graceful PipeWire stub,
+build vendored ImGui, the `bty_core` static library,
+the `brutality` executable, and (when `BTY_BUILD_TESTS` is ON) the headless
+`bty_tests` executable registered with CTest as test `core`. The build SHALL copy
 `assets/` next to the build-tree binary. Installation SHALL place the binary in `bin/`,
-assets in `share/bruteseq/assets/`, the desktop entry in `share/applications/`, and the
+assets in `share/brutality/assets/`, the desktop entry in `share/applications/`, and the
 SVG icon in `share/icons/hicolor/scalable/apps/`.
 
 #### Scenario: Headless test suite passes
 - **WHEN** `ctest --test-dir build --output-on-failure` is run after building
-- **THEN** the `core` test executes `bruteseq_tests` without GUI or hardware and reports success
+- **THEN** the `core` test executes `bty_tests` without GUI or hardware and reports success
 
 #### Scenario: Install layout
 - **WHEN** `cmake --install build --prefix /usr/local` is run
-- **THEN** `/usr/local/bin/bruteseq`, the bundled fonts, `bruteseq.desktop`, and `bruteseq.svg` are installed at the documented paths
+- **THEN** `/usr/local/bin/brutality`, the bundled fonts, `brutality.desktop`, and `brutality.svg` are installed at the documented paths

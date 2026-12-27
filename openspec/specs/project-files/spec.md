@@ -31,7 +31,7 @@ support Enter/Open or Save actions and Cancel/Escape/Close dismissal.
 - **THEN** the file is loaded and the dialog closes on success
 
 ### Requirement: Save-as filename validation and no-overwrite
-In save-as mode the dialog SHALL default the filename to `bruteseq-project.mbseq`, or
+In save-as mode the dialog SHALL default the filename to `brutality-project.mbseq`, or
 to the current filename when a file is already open. On save it SHALL trim the entered
 name, reject empty names, names containing `/` or `\`, and `.`/`..`, append `.mbseq`
 when the name contains no dot, and reject targets that already exist with an error message

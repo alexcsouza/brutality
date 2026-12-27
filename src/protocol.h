@@ -1,4 +1,4 @@
-// BruteSeq — Arturia MicroBrute SysEx protocol helpers.
+// Brutality — Arturia MicroBrute SysEx protocol helpers.
 #pragma once
 
 #include <array>

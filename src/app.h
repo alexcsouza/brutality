@@ -1,4 +1,4 @@
-// BruteSeq — application state, workflows and UI.
+// Brutality — application state, workflows and UI.
 #pragma once
 
 #include <array>
@@ -73,7 +73,7 @@ private:
     void queueConnect(const std::string& portId, const std::string& label, bool autoRead);
 
     // ---- confirmation & toasts ----
-    enum class ConfirmAction { None, ReadAll, OpenFile, OpenDialog, Quit };
+    enum class ConfirmAction { None, ReadAll, OpenFile, OpenDialog, Quit, NewProject };
     struct ConfirmState {
         ConfirmAction action = ConfirmAction::None;
         std::string path;
@@ -88,6 +88,8 @@ private:
     void toast(const std::string& text, LogLevel style = LogLevel::Info, uint64_t durationMs = 3400);
 
     // ---- files ----
+    void requestNewProject();
+    void newProject();
     void requestOpenDialog();
     void requestOpenFromDrop(const std::string& path);
     void requestSave();
@@ -122,6 +124,13 @@ private:
     void reverseSequence();
     void rotateSequence();
     void clearSequence();
+    void copySelection();
+    void cutSelection();
+    void pasteClipboard();
+    void moveSelectedStep(int delta);
+    void panSequence(int delta);
+    void insertStepAtSelection();
+    void deleteStepAtSelection();
     uint8_t lastNoteForSlot(int slot) const;
     void beginRenameSequence(int slot);
     void commitRenameSequence();
@@ -133,6 +142,9 @@ private:
     bool isPanelMinimized(const char* id) const;
     void togglePanelMinimized(const char* id);
     void panelDragHandle(const std::string& id, float x, float y);
+    bool isPanelHidden(const char* id) const;
+    void togglePanelHidden(const char* id);
+    void resetLayout();
     void registerPanelSurface(const std::string& id, const char* column, float x, float y, float width, float height);
     void processPanelDragAndDrop();
     void dockPanel(const std::string& sourceId, const std::string& targetId, bool insertAfter);
@@ -164,6 +176,7 @@ private:
 
     // ---- shared UI helpers (app_ui.cpp) ----
     void renderTopBar(float width, float height);
+    void renderMainMenu(float width, float height);
     void renderSidebar(float x, float y, float width, float height);
     void renderCenter(float x, float y, float width, float height);
     void renderInspector(float x, float y, float width, float height);
@@ -173,6 +186,9 @@ private:
     void renderConfirmModal();
     void renderFileDialog();
     void renderLogModal();
+    void renderPreferencesModal();
+    void renderHelpModal();
+    void renderAboutModal();
     void handleShortcuts();
     bool modalOpen() const;
 
@@ -214,6 +230,10 @@ private:
     char renameBuffer_[64] = {0};
     bool renameFocusRequested_ = false;
     std::map<std::string, bool> minimizedPanels_;
+    std::map<std::string, bool> hiddenPanels_;
+    bool toolbarsVisible_ = true;
+    bool hasStepClipboard_ = false;
+    uint8_t stepClipboard_ = kRest;
 
     struct PanelDropTarget {
         std::string column;
@@ -243,6 +263,9 @@ private:
     std::vector<LogEntry> logs_;
     bool logAutoScroll_ = true;
     bool logPopupRequested_ = false;
+    bool preferencesPopupRequested_ = false;
+    bool helpPopupRequested_ = false;
+    bool aboutPopupRequested_ = false;
     size_t logScrolledTo_ = 0;
     bool logHideSysEx_ = false;
 

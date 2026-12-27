@@ -26,6 +26,10 @@ popups SHALL be centered over a dimmed background.
 - **WHEN** the application window is created
 - **THEN** its initial size is clamped to the desktop usable bounds (up to 1500×940) and resizing below 760×520 is prevented unless the initial window is smaller
 
+#### Scenario: Window has minimum size enforcement
+- **WHEN** the application window is loaded
+- **THEN** the window is maximized to fullscreen mode
+
 #### Scenario: Columns fit the screen width
 - **WHEN** the window is narrowed to a smaller display width
 - **THEN** the sidebar, center editor, and inspector columns shrink proportionally to remain within the viewport width
@@ -51,10 +55,10 @@ popups SHALL be centered over a dimmed background.
 - **THEN** that side container returns to its automatic responsive width
 
 ### Requirement: Top bar controls and device pill
-The top bar SHALL show the BruteSeq brand (hiding the wordmark on narrow windows), a device
-selector/connection pill, Connect or Disconnect button, Read button, Send button with a
-modified-sequence count badge, an Activity log button, and a maximize/restore window
-button. When disconnected, the device selector SHALL list discovered ports
+The menu bar SHALL show the application icon at its left edge, before the menus. The top bar below it SHALL
+show a device selector/connection pill, Connect or Disconnect button, Read button, Send
+button with a modified-sequence count badge, an Activity log button, and a maximize/restore
+window button. When disconnected, the device selector SHALL list discovered ports
 with DEMO/MICROBRUTE badges, refresh ports when opened, and let the user select a port.
 When connected, the pill SHALL show the connected label, firmware version, and a
 `Demo device` indicator for the virtual device. Connect SHALL be disabled while busy or
@@ -125,7 +129,7 @@ Step Grid, Pitch Lane, Transport) SHALL dock vertically only and SHALL reject dr
 side containers (and side containers SHALL reject drops from center containers). A
 floating dock label SHALL follow the pointer. The layout configuration (left, right, and
 center container order, minimized containers, and side pane widths) SHALL be persisted in
-the hidden plain-text file `~/.bruteseq-layout` in the user's home directory and restored
+the hidden plain-text file `~/.brutality-layout` in the user's home directory and restored
 on startup, falling back to defaults when missing or invalid.
 
 #### Scenario: Side containers dock across columns
@@ -142,7 +146,7 @@ on startup, falling back to defaults when missing or invalid.
 
 #### Scenario: Layout persists across restarts
 - **WHEN** the user docks containers, minimizes containers, or resizes side panes and restarts the application
-- **THEN** the saved container order, minimized states, and side widths are restored from `~/.bruteseq-layout`
+- **THEN** the saved container order, minimized states, and side widths are restored from `~/.brutality-layout`
 
 ### Requirement: Step grid
 The center editor SHALL display 64 step tiles across four 16-step rows (or eight 8-step
@@ -283,7 +287,7 @@ to write it to the device immediately and update the displayed value optimistica
 
 ### Requirement: Footer, status, progress, and toasts
 The footer SHALL show a status dot and message, a `DEMO DEVICE` pill when connected to
-the demo transport, BruteSeq version, a clickable latest activity-log snippet, and an
+the demo transport, Brutality version, a clickable latest activity-log snippet, and an
 operation progress area with label, progress bar, and Cancel button while an operation
 is active. Status SHALL visually distinguish errors, connected state, and busy activity.
 Toasts SHALL display up to 5 transient messages styled by severity, remain above panes

@@ -1,15 +1,15 @@
-# BruteSeq
+# Brutality
 
 **Unofficial Arturia MicroBrute sequence editor for Linux.**
 
-BruteSeq is a native C++ desktop application (SDL2 + Dear ImGui) that reads, edits, and
+Brutality is a native C++ desktop application (SDL2 + Dear ImGui) that reads, edits, and
 writes the eight internal sequences of an Arturia MicroBrute over USB using raw MIDI SysEx.
 It also opens and saves portable `.mbseq` sequence files, and ships with a built-in virtual
 MicroBrute so you can try everything without hardware attached.
 
-![BruteSeq main window](docs/screenshot.png)
+![Brutality main window](docs/screenshot.png)
 
-> BruteSeq is an independent community project. It is not affiliated with, endorsed by, or
+> Brutality is an independent community project. It is not affiliated with, endorsed by, or
 > supported by Arturia. "MicroBrute" is a trademark of its respective owner.
 
 ---
@@ -33,7 +33,7 @@ MicroBrute so you can try everything without hardware attached.
   or below another container: sidebar and inspector containers can dock vertically or
   between the left and right columns, while center containers dock vertically only. The
   layout (order, minimized state, and side widths) is persisted in the hidden text file
-  `~/.bruteseq-layout`.
+  `~/.brutality-layout`.
 - **Step grid** — inspect and edit steps 1–64 across all four 16-step rows, with rest tiles,
   note names, MIDI numbers, and per-sequence length (8 / 16 / 32 / 64). Double-click toggles
   between note and rest; editing past the end extends the sequence.
@@ -118,10 +118,10 @@ This installs:
 
 | Path | Contents |
 | --- | --- |
-| `bin/bruteseq` | Application binary |
-| `share/bruteseq/assets/fonts/` | Bundled fonts and licenses |
-| `share/applications/bruteseq.desktop` | Desktop entry |
-| `share/icons/hicolor/scalable/apps/bruteseq.svg` | Application icon |
+| `bin/brutality` | Application binary |
+| `share/brutality/assets/fonts/` | Bundled fonts and licenses |
+| `share/applications/brutality.desktop` | Desktop entry |
+| `share/icons/hicolor/scalable/apps/brutality.svg` | Application icon |
 
 The binary locates its fonts relative to its install prefix, so it can be launched from a
 desktop menu or any directory. Fonts missing entirely falls back to the ImGui default font.
@@ -129,7 +129,7 @@ desktop menu or any directory. Fonts missing entirely falls back to the ImGui de
 ## Usage
 
 ```text
-bruteseq [options] [file.mbseq]
+brutality [options] [file.mbseq]
 
   --open <path>       Open a .mbseq file at startup
   --demo              Use the built-in virtual MicroBrute (no hardware needed)
@@ -141,12 +141,12 @@ bruteseq [options] [file.mbseq]
   -v, --version       Show the version and exit
 ```
 
-With no options, BruteSeq looks for a MicroBrute on the ALSA sequencer and connects to it
+With no options, Brutality looks for a MicroBrute on the ALSA sequencer and connects to it
 automatically (reading all 8 sequences). If no MicroBrute is present it falls back to the
 virtual demo device so the app is always usable. Use `--demo` to force the virtual device,
 `--pipewire` (or `--backend pipewire`) to discover ports through PipeWire instead of ALSA,
 or `--no-auto-connect` to start disconnected and pick a port from the top bar. The
-environment variable `BRUTESEQ_MIDI_BACKEND=pipewire` does the same as `--pipewire`.
+environment variable `BTY_MIDI_BACKEND=pipewire` does the same as `--pipewire`.
 
 If a MicroBrute is connected after launch, open the port menu in the top bar (the pill at
 the top shows the current port), pick it from the list, and press **Connect**. The bottom
@@ -172,7 +172,7 @@ of the port menu also has a clickable **MIDI backend** switch between ALSA and P
 
 The pattern preview and step audition use a small built-in SDL audio synth. If no audio
 device is available the transport still runs visually and the status bar shows `NO AUDIO`.
-Set `BRUTESEQ_NO_AUDIO=1` to disable audio entirely.
+Set `BTY_NO_AUDIO=1` to disable audio entirely.
 
 ## `.mbseq` file format
 
@@ -244,7 +244,7 @@ of a sequence. Sequence slots are 0–7 (displayed as 01–08).
   (requires a PipeWire build with `libpipewire-0.3-dev`; the port menu also switches
   backends).
 - **No sound from the preview.** The synth uses the default SDL audio device. Verify
-  `aplay`/PipeWire/PulseAudio works, or unset `BRUTESEQ_NO_AUDIO`. Without audio the editor
+  `aplay`/PipeWire/PulseAudio works, or unset `BTY_NO_AUDIO`. Without audio the editor
   and hardware transfer still work normally.
 - **Blurry or tiny UI.** The layout is designed for 1500×940 and adapts to smaller
   displays; use the maximize/restore button in the top bar to fill the screen. The
@@ -277,10 +277,10 @@ docs/                 screenshots
 
 ## Licenses
 
-- BruteSeq source code: provided as-is for use with the Arturia MicroBrute.
+- Brutality source code: provided as-is for use with the Arturia MicroBrute.
 - Dear ImGui: MIT License (`third_party/imgui/LICENSE.txt`).
 - Fonts: Barlow Semi Condensed, IBM Plex Sans, and JetBrains Mono under the SIL Open Font
   License; license texts are in `assets/fonts/`.
 - SDL2: zlib license. ALSA: LGPL-2.1.
 
-BruteSeq is an unofficial tool and is not affiliated with Arturia.
+Brutality is an unofficial tool and is not affiliated with Arturia.

@@ -1,4 +1,4 @@
-// BruteSeq — core unit and integration tests (no GUI required).
+// Brutality — core unit and integration tests (no GUI required).
 
 #include <algorithm>
 #include <chrono>

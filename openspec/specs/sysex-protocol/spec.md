@@ -15,7 +15,7 @@ family bytes `04 00`, and model bytes `02 01`, and terminates with `F7`. Firmwar
 12–15 SHALL each be `<= 0x7F` and SHALL be formatted as `V0.V1.V2.V3`.
 
 #### Scenario: Identity request bytes
-- **WHEN** BruteSeq requests the device identity
+- **WHEN** Brutality requests the device identity
 - **THEN** the emitted frame is `F0 7E 7F 06 01 F7`
 
 #### Scenario: Valid identity reply yields firmware version

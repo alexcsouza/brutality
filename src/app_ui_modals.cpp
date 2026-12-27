@@ -80,6 +80,24 @@ void App::renderModals() {
         ImGui::OpenPopup("##log_modal");
     }
     renderLogModal();
+
+    if (preferencesPopupRequested_) {
+        preferencesPopupRequested_ = false;
+        ImGui::OpenPopup("##prefs_modal");
+    }
+    renderPreferencesModal();
+
+    if (helpPopupRequested_) {
+        helpPopupRequested_ = false;
+        ImGui::OpenPopup("##help_modal");
+    }
+    renderHelpModal();
+
+    if (aboutPopupRequested_) {
+        aboutPopupRequested_ = false;
+        ImGui::OpenPopup("##about_modal");
+    }
+    renderAboutModal();
 }
 
 // ---------------------------------------------------------------------------
@@ -550,6 +568,222 @@ void App::renderLogModal() {
     if (closeDialog || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         ImGui::CloseCurrentPopup();
     }
+    ImGui::EndPopup();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+}
+
+
+// ---------------------------------------------------------------------------
+// Preferences / Help / About modals
+// ---------------------------------------------------------------------------
+
+void App::renderPreferencesModal() {
+    using namespace ui;
+    using namespace uid;
+
+    const float W = 520.0f;
+    const float H = 300.0f;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(W, H), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 16.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, color::PanelRaised);
+    ImGui::PushStyleColor(ImGuiCol_Border, color::BorderStrong);
+
+    if (!ImGui::BeginPopupModal("##prefs_modal", nullptr, kModalFlags)) {
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(3);
+        return;
+    }
+
+    const ImVec2 p = ImGui::GetWindowPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    bool closeDialog = false;
+
+    drawTiny(dl, ImVec2(p.x + 24.0f, p.y + 17.0f), color::Text, "Preferences", fonts.displayBig, 24.0f);
+    drawText(dl, ImVec2(p.x + 25.0f, p.y + 50.0f), color::TextDim, "Workspace and display settings", fonts.small);
+    ImGui::SetCursorScreenPos(ImVec2(p.x + W - 24.0f - 34.0f, p.y + 18.0f));
+    if (iconButton("prefs.close", Icon::Close, ImVec2(34.0f, 34.0f), "Close (Esc)")) closeDialog = true;
+
+    // Toolbars visibility.
+    drawSpaced(dl, ImVec2(p.x + 28.0f, p.y + 92.0f), color::TextMuted, "TOOLBARS", fonts.smallMed, 1.2f);
+    drawText(dl, ImVec2(p.x + 29.0f, p.y + 114.0f), color::TextSoft,
+             "Show the device, transport, and file action controls in the top bar.", fonts.small);
+    {
+        const char* labels[2] = {"HIDDEN", "VISIBLE"};
+        const int selected = toolbarsVisible_ ? 1 : 0;
+        int clicked = -1;
+        ImGui::SetCursorScreenPos(ImVec2(p.x + W - 28.0f - 176.0f, p.y + 98.0f));
+        if (segmented("prefs.toolbars", labels, 2, selected, ImVec2(176.0f, 30.0f), clicked, true, fonts.smallMed)) {
+            toolbarsVisible_ = clicked == 1;
+            layoutConfigDirty_ = true;
+        }
+    }
+
+    dl->AddLine(ImVec2(p.x + 28.0f, p.y + 156.0f), ImVec2(p.x + W - 28.0f, p.y + 156.0f), color::BorderSoft, 1.0f);
+
+    // Workspace layout reset.
+    drawSpaced(dl, ImVec2(p.x + 28.0f, p.y + 174.0f), color::TextMuted, "WORKSPACE LAYOUT", fonts.smallMed, 1.2f);
+    drawWrapped(dl, ImVec2(p.x + 29.0f, p.y + 196.0f), W - 220.0f, 2.0f, color::TextSoft,
+                "Restore the default panel order, widths, visibility, and minimized states.", fonts.small);
+    {
+        ButtonOptions resetOpts;
+        resetOpts.variant = ButtonVariant::Secondary;
+        resetOpts.icon = Icon::Refresh;
+        resetOpts.iconSize = 14.0f;
+        resetOpts.tooltip = "Restore the default workspace layout";
+        ImGui::SetCursorScreenPos(ImVec2(p.x + W - 28.0f - 156.0f, p.y + 184.0f));
+        if (button("prefs.reset_layout", "Reset layout", ImVec2(156.0f, 34.0f), resetOpts)) resetLayout();
+    }
+
+    ButtonOptions closeOpts;
+    closeOpts.variant = ButtonVariant::Primary;
+    ImGui::SetCursorScreenPos(ImVec2(p.x + W - 24.0f - 100.0f, p.y + H - 24.0f - 38.0f));
+    if (button("prefs.done", "Done", ImVec2(100.0f, 38.0f), closeOpts)) closeDialog = true;
+
+    if (closeDialog || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+}
+
+void App::renderHelpModal() {
+    using namespace ui;
+    using namespace uid;
+
+    const float W = 720.0f;
+    const float H = 570.0f;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(W, H), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 16.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, color::PanelRaised);
+    ImGui::PushStyleColor(ImGuiCol_Border, color::BorderStrong);
+
+    if (!ImGui::BeginPopupModal("##help_modal", nullptr, kModalFlags)) {
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(3);
+        return;
+    }
+
+    const ImVec2 p = ImGui::GetWindowPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    bool closeDialog = false;
+
+    drawTiny(dl, ImVec2(p.x + 24.0f, p.y + 17.0f), color::Text, "Help", fonts.displayBig, 24.0f);
+    drawText(dl, ImVec2(p.x + 25.0f, p.y + 50.0f), color::TextDim, "Brutality quick reference", fonts.small);
+    ImGui::SetCursorScreenPos(ImVec2(p.x + W - 24.0f - 34.0f, p.y + 18.0f));
+    if (iconButton("help.close", Icon::Close, ImVec2(34.0f, 34.0f), "Close (Esc)")) closeDialog = true;
+
+    drawSpaced(dl, ImVec2(p.x + 28.0f, p.y + 86.0f), color::TextMuted, "KEYBOARD SHORTCUTS", fonts.smallMed, 1.2f);
+
+    struct ShortcutRow {
+        const char* key;
+        const char* action;
+    };
+    static const ShortcutRow rows[] = {
+        {"Space", "Play / pause the pattern"},
+        {"Enter", "Audition the selected note"},
+        {"Esc", "Stop playback or close a popup"},
+        {"Left / Right", "Select previous / next step"},
+        {"Shift+Left / Right", "Select previous / next sequence"},
+        {"Up / Down", "Pitch selected step (Shift = octave)"},
+        {"X / Delete / Backspace", "Toggle selected step note / rest"},
+        {"1 - 8", "Select sequence"},
+        {"Ctrl+Z / Ctrl+Y", "Undo / redo"},
+        {"Ctrl+C / Ctrl+X / Ctrl+V", "Copy, cut, paste selected step"},
+        {"Ctrl+N", "Create a new project"},
+        {"Ctrl+O / Ctrl+S", "Open / save (Ctrl+Shift+S = save as)"},
+        {"Ctrl+R", "Read all sequences and settings from device"},
+        {"Ctrl+Q", "Exit Brutality"},
+        {"F1", "Open this help window"},
+    };
+    const float rowH = 24.0f;
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
+        const float y = p.y + 110.0f + static_cast<float>(i) * rowH;
+        if ((i & 1u) == 0u) {
+            dl->AddRectFilled(ImVec2(p.x + 24.0f, y - 1.0f), ImVec2(p.x + W - 24.0f, y + rowH - 3.0f),
+                              withAlpha(color::Card, 0.45f), 5.0f);
+        }
+        drawText(dl, ImVec2(p.x + 34.0f, y + 3.0f), color::TextSoft, rows[i].key, fonts.monoSmall);
+        drawText(dl, ImVec2(p.x + 250.0f, y + 2.0f), color::TextDim, rows[i].action, fonts.small);
+    }
+
+    const float noteY = p.y + 110.0f + static_cast<float>(sizeof(rows) / sizeof(rows[0])) * rowH + 10.0f;
+    drawWrapped(dl, ImVec2(p.x + 29.0f, noteY), W - 58.0f, 2.0f, color::TextMuted,
+                "Use the File, Edit, View, and Help menus in the top bar for project actions, step editing, "
+                "and showing or hiding workspace panels.",
+                fonts.small);
+
+    ButtonOptions closeOpts;
+    closeOpts.variant = ButtonVariant::Primary;
+    ImGui::SetCursorScreenPos(ImVec2(p.x + W - 24.0f - 100.0f, p.y + H - 24.0f - 38.0f));
+    if (button("help.done", "Close", ImVec2(100.0f, 38.0f), closeOpts)) closeDialog = true;
+
+    if (closeDialog || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+}
+
+void App::renderAboutModal() {
+    using namespace ui;
+    using namespace uid;
+
+    const float W = 540.0f;
+    const float H = 340.0f;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(W, H), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 16.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, color::PanelRaised);
+    ImGui::PushStyleColor(ImGuiCol_Border, color::BorderStrong);
+
+    if (!ImGui::BeginPopupModal("##about_modal", nullptr, kModalFlags)) {
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(3);
+        return;
+    }
+
+    const ImVec2 p = ImGui::GetWindowPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    bool closeDialog = false;
+
+    // Accent app mark.
+    dl->AddRectFilled(ImVec2(p.x + 24.0f, p.y + 26.0f), ImVec2(p.x + 64.0f, p.y + 66.0f), color::Accent, 11.0f);
+    const float heights[4] = {0.34f, 0.62f, 0.88f, 0.48f};
+    for (int i = 0; i < 4; ++i) {
+        const float h = 20.0f * heights[i];
+        const ImVec2 a(p.x + 33.0f + static_cast<float>(i) * 6.1f, p.y + 56.5f - h);
+        dl->AddRectFilled(a, ImVec2(a.x + 3.6f, p.y + 56.5f), color::OnAccent, 1.6f);
+    }
+    drawTiny(dl, ImVec2(p.x + 78.0f, p.y + 22.0f), color::Text, "About Brutality", fonts.displayBig, 24.0f);
+    drawText(dl, ImVec2(p.x + 80.0f, p.y + 54.0f), color::TextDim, std::string("Version ") + BTY_VERSION,
+             fonts.small);
+    ImGui::SetCursorScreenPos(ImVec2(p.x + W - 24.0f - 34.0f, p.y + 18.0f));
+    if (iconButton("about.close", Icon::Close, ImVec2(34.0f, 34.0f), "Close (Esc)")) closeDialog = true;
+
+    drawWrapped(dl, ImVec2(p.x + 29.0f, p.y + 102.0f), W - 58.0f, 3.0f, color::TextSoft,
+                "Brutality is an unofficial native Linux sequence editor for the Arturia MicroBrute. "
+                "It reads, edits, and writes the instrument's internal sequences over USB MIDI SysEx, "
+                "supports portable .mbseq files, and includes a virtual MicroBrute for use without hardware.",
+                fonts.body);
+
+    drawWrapped(dl, ImVec2(p.x + 29.0f, p.y + 188.0f), W - 58.0f, 3.0f, color::TextMuted,
+                "Not affiliated with, endorsed by, or supported by Arturia. MicroBrute is a trademark of its "
+                "respective owner. Built with SDL2, Dear ImGui, ALSA, and optional PipeWire.",
+                fonts.small);
+
+    ButtonOptions closeOpts;
+    closeOpts.variant = ButtonVariant::Primary;
+    ImGui::SetCursorScreenPos(ImVec2(p.x + W - 24.0f - 100.0f, p.y + H - 24.0f - 38.0f));
+    if (button("about.done", "Close", ImVec2(100.0f, 38.0f), closeOpts)) closeDialog = true;
+
+    if (closeDialog || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar(3);

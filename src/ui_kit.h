@@ -1,4 +1,4 @@
-// BruteSeq — small custom-drawn widget toolkit on top of Dear ImGui.
+// Brutality — small custom-drawn widget toolkit on top of Dear ImGui.
 #pragma once
 
 #include <imgui.h>
