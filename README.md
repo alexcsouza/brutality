@@ -7,6 +7,9 @@ writes the eight internal sequences of an Arturia MicroBrute over USB using raw 
 It also opens and saves portable `.mbseq` sequence files, and ships with a built-in virtual
 MicroBrute so you can try everything without hardware attached.
 
+Created with AI and used as a experiment on SDD (Spec Driven Development).
+
+
 ![Brutality main window](docs/screenshot.png)
 
 > Brutality is an independent community project. It is not affiliated with, endorsed by, or
